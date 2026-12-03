@@ -362,6 +362,189 @@ function onHit(arm, now) {
   hs.glow = 1;
   shake = 0.18 * k; flashA = 0.45;
   burst(heartGroup.position.clone().add(new V3(1.0, 0.2, 0.4)), -FACE_DIR.x);
+  if (STAGE_TEXT[hits]) setBanner(STAGE_TEXT[hits]);
+  if (hits === 20) finale();
+}
+
+// ───────────────────────── финал: взрыв, букет, лепестки ─────────────────────────
+const heartGeo = heartGroup.children[0].geometry;
+const STAGE_TEXT = {
+  1: 'С днём рождения, Зарина!',
+  6: 'Оставайся такой же благородной, изумительной и сногшибательной девушкой',
+  11: 'Желаю тебе всего наилучшего, чтоб ты получила всё, чего ты хочешь добиться',
+};
+const FINAL_TEXT = 'С днём рождения, Зарина! 🌹';
+let finaleDone = false;
+function setBanner(text) {
+  const old = document.querySelector('.banner:not(.out)');
+  if (old) { old.classList.add('out'); setTimeout(() => old.remove(), 450); }
+  if (!text) return;
+  const el = document.createElement('div');
+  el.className = 'banner'; el.textContent = text;
+  $('ui').appendChild(el);
+}
+
+// букет из 101 розы
+const ROSES = 101;
+const bouquet = new THREE.Group(); bouquet.visible = false; scene.add(bouquet);
+const bouquetInner = new THREE.Group(); bouquetInner.rotation.x = 0.28; bouquet.add(bouquetInner);
+(function buildBouquet() {
+  const R = 1.55, ALPHA = THREE.MathUtils.degToRad(70);
+  const pinks = [0xff6fa5, 0xff8fb8, 0xf0508f, 0xffa6c9, 0xe83a7e, 0xff7eb0, 0xffb7d3];
+  const layer = (r, th, sy, y, tint) => {
+    const g = new THREE.SphereGeometry(r, 18, 10, 0, Math.PI * 2, 0, th);
+    g.scale(1, sy, 1); g.translate(0, y, 0);
+    const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: tint, roughness: 0.45, side: THREE.DoubleSide }), ROSES);
+    bouquetInner.add(m); return m;
+  };
+  const layers = [
+    layer(0.26, Math.PI * 0.62, 0.38, -0.07, 0xd9d9d9),
+    layer(0.2, Math.PI * 0.58, 0.55, -0.03, 0xededed),
+    layer(0.14, Math.PI * 0.55, 0.8, 0.0, 0xffffff),
+    layer(0.075, Math.PI * 0.5, 1.2, 0.04, 0xffffff),
+  ];
+  const d = new THREE.Object3D(), up = new V3(0, 1, 0), dir = new V3(), q = new THREE.Quaternion(), qr = new THREE.Quaternion();
+  const col = new THREE.Color();
+  for (let i = 0; i < ROSES; i++) {
+    const t = (i + 0.5) / ROSES;
+    const cosT = 1 - t * (1 - Math.cos(ALPHA)), sinT = Math.sqrt(1 - cosT * cosT), phi = i * 2.399963;
+    dir.set(sinT * Math.cos(phi), cosT, sinT * Math.sin(phi));
+    d.position.copy(dir).multiplyScalar(R);
+    q.setFromUnitVectors(up, dir);
+    qr.setFromAxisAngle(up, Math.random() * 6.28);
+    d.quaternion.copy(q).multiply(qr);
+    d.scale.setScalar(0.9 + Math.random() * 0.2);
+    d.updateMatrix();
+    col.setHex(pinks[(Math.random() * pinks.length) | 0]).offsetHSL(0, 0, (Math.random() - 0.5) * 0.06);
+    layers.forEach((m) => { m.setMatrixAt(i, d.matrix); m.setColorAt(i, col); });
+  }
+  // зелёные листья по краю
+  const leafG = new THREE.SphereGeometry(0.3, 12, 8); leafG.scale(1, 0.12, 0.45);
+  const leaves = new THREE.InstancedMesh(leafG, new THREE.MeshStandardMaterial({ color: 0x2f7a46, roughness: 0.6 }), 30);
+  for (let i = 0; i < 30; i++) {
+    const th = ALPHA + 0.14 + Math.random() * 0.1, ph = (i / 30) * 6.283 + Math.random() * 0.2;
+    dir.set(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph));
+    d.position.copy(dir).multiplyScalar(R * 1.02);
+    q.setFromUnitVectors(new V3(0, 1, 0), dir);
+    qr.setFromAxisAngle(new V3(0, 1, 0), ph);
+    d.quaternion.copy(q).multiply(qr); d.scale.setScalar(1); d.updateMatrix();
+    leaves.setMatrixAt(i, d.matrix);
+  }
+  bouquetInner.add(leaves);
+  // обёртка и лента
+  const paper = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 0.08, 2.4, 48, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0xf7dbe6, roughness: 0.6, side: THREE.DoubleSide }));
+  paper.position.y = -0.7; bouquetInner.add(paper);
+  const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.07, 10, 40), new THREE.MeshStandardMaterial({ color: 0xc2185b, roughness: 0.3 }));
+  ribbon.rotation.x = Math.PI / 2; ribbon.position.y = -0.55; bouquetInner.add(ribbon);
+  [-1, 1].forEach((sd) => { const b = new THREE.Mesh(sphere(0.2, 14, 10), ribbon.material); b.scale.set(1.3, 0.8, 0.6); b.position.set(sd * 0.22, -0.5, 0.82); bouquetInner.add(b); });
+})();
+const bq = { t: 0 };
+
+// лепестки
+const NP = 280;
+const petalGeo = new THREE.SphereGeometry(0.1, 10, 8); petalGeo.scale(1, 0.12, 0.72);
+const petals = new THREE.InstancedMesh(petalGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), NP);
+petals.visible = false; petals.frustumCulled = false; scene.add(petals);
+const pData = [];
+(function () {
+  const pinks = [0xff6fa5, 0xff8fb8, 0xf0508f, 0xffa6c9, 0xffc2d9];
+  const c = new THREE.Color();
+  for (let i = 0; i < NP; i++) {
+    petals.setColorAt(i, c.setHex(pinks[i % pinks.length]));
+    pData.push({ p: new V3(), v: new V3(), r: new V3(), s: new V3(), ph: Math.random() * 6.28, sc: 0.8 + Math.random() * 0.9 });
+  }
+})();
+const dummy = new THREE.Object3D();
+
+// осколки-сердечки и ударная волна
+const shards = [];
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 64), new THREE.MeshBasicMaterial({ color: 0xff7aa8, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+ring.visible = false; scene.add(ring);
+let ringT = 0;
+
+function finale() {
+  if (finaleDone) return;
+  finaleDone = true;
+  const c = heartGroup.position.clone();
+  heartGroup.visible = false;
+  for (let i = 0; i < 40; i++) {
+    const m = new THREE.Mesh(heartGeo, heartMat);
+    const sc = 0.04 + Math.random() * 0.09; m.scale.setScalar(sc);
+    m.position.copy(c).add(new V3((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.4));
+    const v = new V3(Math.random() - 0.5, Math.random() - 0.35, Math.random() * 0.4).normalize().multiplyScalar(3 + Math.random() * 6);
+    scene.add(m);
+    shards.push({ m, v, spin: new V3(Math.random() * 6, Math.random() * 6, Math.random() * 6), life: 0, sc });
+  }
+  petals.visible = true;
+  pData.forEach((d) => {
+    d.p.copy(c).add(new V3((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.4));
+    d.v.set(Math.random() - 0.5, Math.random() - 0.4, Math.random() * 0.9 - 0.1).normalize().multiplyScalar(3 + Math.random() * 11);
+    d.r.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    d.s.set((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+  });
+  ring.visible = true; ringT = 0; ring.position.copy(c); ring.position.z += 0.3;
+  for (let i = 0; i < 3; i++) burst(c.clone(), 0);
+  bq.t = 0; bouquet.visible = true;
+  shake = 0.7; flashA = 1;
+  setBanner(FINAL_TEXT);
+  $('again').style.display = 'block';
+}
+
+function resetAll() {
+  finaleDone = false; hits = 0; combo = 0; started = true;
+  $('count').textContent = '0'; $('combo').classList.remove('on');
+  heartGroup.visible = true; bouquet.visible = false; petals.visible = false; ring.visible = false;
+  shards.forEach((p) => scene.remove(p.m)); shards.length = 0;
+  hs.off.set(0, 0, 0); hs.vel.set(0, 0, 0);
+  setBanner(''); $('again').style.display = 'none';
+}
+$('again').addEventListener('pointerdown', (e) => e.stopPropagation());
+$('again').addEventListener('click', (e) => { e.stopPropagation(); resetAll(); });
+
+const elastic = (x) => (x >= 1 ? 1 : Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * (2 * Math.PI) / 3) + 1);
+function updateFinale(dt, now) {
+  // осколки
+  for (let i = shards.length - 1; i >= 0; i--) {
+    const s = shards[i]; s.life += dt;
+    s.v.y -= 6 * dt; s.m.position.addScaledVector(s.v, dt);
+    s.m.rotation.x += s.spin.x * dt; s.m.rotation.y += s.spin.y * dt; s.m.rotation.z += s.spin.z * dt;
+    const k = Math.max(0, 1 - Math.max(0, s.life - 1.1) / 0.7);
+    s.m.scale.setScalar(s.sc * k);
+    if (k <= 0) { scene.remove(s.m); shards.splice(i, 1); }
+  }
+  if (ring.visible) {
+    ringT += dt;
+    const k = ringT / 0.7;
+    ring.scale.setScalar(0.3 + k * 9); ring.material.opacity = Math.max(0, 1 - k);
+    if (k >= 1) ring.visible = false;
+  }
+  if (!finaleDone) return;
+  // букет
+  bq.t += dt;
+  const sc = elastic(Math.min(bq.t / 1.4, 1)) * 0.88 * (1 - 0.08 * hs.squash);
+  bouquet.scale.setScalar(Math.max(sc, 0.001));
+  bouquet.position.set(heartGroup.position.x, heartGroup.position.y - 0.5, heartGroup.position.z);
+  bouquet.rotation.z = hs.rot;
+  bouquetInner.rotation.y = Math.sin(now * 0.6) * 0.35;
+  // лепестки
+  for (let i = 0; i < NP; i++) {
+    const d = pData[i];
+    d.v.y -= 1.4 * dt;
+    const drag = Math.max(0, 1 - 0.9 * dt); d.v.multiplyScalar(drag);
+    if (d.v.y < -1.1) d.v.y = -1.1 + (d.v.y + 1.1) * 0.9;
+    d.p.x += (d.v.x + Math.sin(now * 2 + d.ph) * 0.5) * dt;
+    d.p.y += d.v.y * dt;
+    d.p.z += d.v.z * dt;
+    d.r.addScaledVector(d.s, dt);
+    if (d.p.y < -4.2 || d.p.z > 9 || Math.abs(d.p.x) > 14) {
+      d.p.set((Math.random() - 0.5) * 12, 4.6 + Math.random() * 1.5, (Math.random() - 0.5) * 4);
+      d.v.set((Math.random() - 0.5) * 0.6, -0.3 - Math.random() * 0.5, 0);
+    }
+    dummy.position.copy(d.p); dummy.rotation.set(d.r.x, d.r.y, d.r.z); dummy.scale.setScalar(d.sc);
+    dummy.updateMatrix(); petals.setMatrixAt(i, dummy.matrix);
+  }
+  petals.instanceMatrix.needsUpdate = true;
 }
 
 // ───────────────────────── кадр ─────────────────────────
@@ -451,7 +634,8 @@ function frame() {
   arms.forEach((a) => updateArm(a, now));
 
   // сердце: пружинная физика
-  const beat = 1 + 0.045 * Math.pow(Math.max(0, Math.sin(now * 5.2)), 6) + 0.02 * Math.sin(now * 2);
+  const bu = finaleDone ? 0 : THREE.MathUtils.clamp((hits - 15) / 5, 0, 1);
+  const beat = 1 + (0.045 + 0.04 * bu) * Math.pow(Math.max(0, Math.sin(now * (5.2 + 9 * bu))), 6) + 0.02 * Math.sin(now * 2);
   hs.vel.addScaledVector(hs.off, -70 * dt).multiplyScalar(1 - 3.2 * dt);
   hs.off.addScaledVector(hs.vel, dt);
   hs.rotV += (-hs.rot * 60 - hs.rotV * 3.5) * dt; hs.rot += hs.rotV * dt;
@@ -459,10 +643,11 @@ function frame() {
   hs.glow = Math.max(0, hs.glow - dt * 2.4);
   heartGroup.position.copy(heartBase).add(hs.off);
   heartGroup.position.y += Math.sin(now * 1.4) * 0.07;
+  heartGroup.position.x += (Math.random() - 0.5) * 0.07 * bu; heartGroup.position.y += (Math.random() - 0.5) * 0.07 * bu;
   heartGroup.rotation.z = hs.rot; heartGroup.rotation.y = Math.sin(now * 0.8) * 0.18 + hs.off.x * -0.2;
   const sq = hs.squash;
   heartGroup.scale.set(beat * (1 - 0.2 * sq), beat * (1 + 0.1 * sq), beat * (1 + 0.1 * sq));
-  heartMat.emissiveIntensity = 0.12 + hs.glow * 1.2 + (beat - 1) * 2;
+  heartMat.emissiveIntensity = 0.12 + hs.glow * 1.2 + (beat - 1) * 2 + bu * 0.6;
   heartLight.intensity = 4 + hs.glow * 30;
   heartLight.position.set(heartGroup.position.x, heartGroup.position.y + 0.5, 2);
 
@@ -476,6 +661,7 @@ function frame() {
     if (p.life > p.max) { scene.remove(p.s); p.s.material.dispose(); sprites.splice(i, 1); }
   }
 
+  updateFinale(dt, now);
   // комбо гаснет
   if (combo && now - lastHit > 1.2) { combo = 0; $('combo').classList.remove('on'); }
   // вспышка
