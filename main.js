@@ -596,6 +596,7 @@ function finale() {
   shake = 0.7; flashA = 1;
   setBanner(FINAL_TEXT);
   $('again').style.display = 'block';
+  $('frames').classList.add('on');
   updateHint();
 }
 
@@ -606,7 +607,7 @@ function resetAll() {
   shards.forEach((p) => scene.remove(p.m)); shards.length = 0;
   hs.off.set(0, 0, 0); hs.vel.set(0, 0, 0);
   ov.textTarget = 0; ov.textA = 0; ov.crackA = 0; ov.crackN = 0; ov.healing = false;
-  setBanner(''); $('again').style.display = 'none'; updateHint();
+  setBanner(''); $('again').style.display = 'none'; $('frames').classList.remove('on'); updateHint();
 }
 $('again').addEventListener('pointerdown', (e) => e.stopPropagation());
 $('again').addEventListener('click', (e) => { e.stopPropagation(); resetAll(); });
