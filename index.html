@@ -21,7 +21,12 @@
   .label { font-size: 12px; letter-spacing: .25em; text-transform: uppercase; opacity: .6; margin-top: 6px; }
   .combo { height: 22px; margin-top: 8px; font-weight: 700; color: #ffd24a; opacity: 0; transition: opacity .2s; }
   .combo.on { opacity: 1; }
-  .hint { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; font-size: 15px; opacity: .75; animation: pulse 1.8s ease-in-out infinite; transition: opacity .6s; }
+  .hint { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 92vw; text-align: center; font-size: 15px; line-height: 1.35; padding: 9px 16px; border-radius: 16px; background: rgba(0,0,0,.38); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(6px); }
+  .hint b { color: #ff8fb4; }
+  .pips { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
+  .pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); transition: all .25s; }
+  .pips i.on { background: #ff3b6b; border-color: #ff3b6b; box-shadow: 0 0 12px #ff3b6b; transform: scale(1.15); }
+  @media (max-width: 600px) { .hint { bottom: 112px; font-size: 14px; } }
   .hint.gone { opacity: 0 !important; animation: none; }
   @keyframes pulse { 50% { opacity: .35; } }
   #gloves { position: absolute; top: 16px; right: 16px; pointer-events: auto; background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; backdrop-filter: blur(6px); }
@@ -49,11 +54,12 @@
   <div class="top">
     <div class="count" id="count">0</div>
     <div class="label">ударов по сердцу</div>
+    <div class="pips" id="pips"></div>
     <div class="combo" id="combo"></div>
   </div>
   <button id="gloves" type="button">🥊 Перчатки: вкл</button>
   <button id="again" type="button">↺ Заново</button>
-  <div class="hint" id="hint">Кликай по экрану — он будет бить сердце</div>
+  <div class="hint" id="hint"></div>
 </div>
 <div id="err">Не удалось запустить WebGL в этом браузере.</div>
 

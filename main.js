@@ -296,7 +296,8 @@ function punch() {
   const arm = nextSide === 1 ? armL : armR;
   nextSide *= -1;
   arm.t = 0; arm.hit = false;
-  if (!started) { started = true; $('hint').classList.add('gone'); }
+  if (typeof ov !== 'undefined' && ov.textTarget) hideText();
+  if (!started) { started = true;  }
 }
 window.addEventListener('pointerdown', (e) => { if (e.target === gloveBtn) return; punch(); });
 window.addEventListener('keydown', (e) => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) punch(); } });
@@ -362,17 +363,123 @@ function onHit(arm, now) {
   hs.glow = 1;
   shake = 0.18 * k; flashA = 0.45;
   burst(heartGroup.position.clone().add(new V3(1.0, 0.2, 0.4)), -FACE_DIR.x);
-  if (STAGE_TEXT[hits]) setBanner(STAGE_TEXT[hits]);
-  if (hits === 20) finale();
+  stageHit(now);
+}
+
+// ───────── трещины и послание внутри сердца ─────────
+const STAGE_TEXTS = [
+  'С днём рождения, Зарина!',
+  'Оставайся такой же благородной, изумительной и сногшибательной девушкой',
+  'Желаю тебе всего наилучшего, чтоб ты получила всё, чего ты хочешь добиться',
+];
+const ov = { crackN: 0, crackA: 0, healing: false, textA: 0, textTarget: 0, shownAt: 0, paths: [] };
+function makeOverlay(w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return { c, g: c.getContext('2d'), t };
+}
+const crackO = makeOverlay(512, 512), textO = makeOverlay(1024, 1024);
+function overlayPlane(o, size, y, z) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: o.t, transparent: true, depthWrite: false, opacity: 0, toneMapped: false }));
+  m.position.set(0, y, z); m.renderOrder = 3; m.visible = false; heartGroup.add(m); return m;
+}
+const crackPlane = overlayPlane(crackO, 2.9, 0, 0.63);
+const textPlane = overlayPlane(textO, 2.0, 0.1, 0.64);
+
+function genCracks() {
+  const U = 512 / 2.9, cx = 256, cy = 256 - 0.15 * U;
+  const specs = [[62, 0.8], [165, 0.95], [14, 0.95], [-115, 0.9], [118, 0.8]];
+  return specs.map(([deg, len]) => {
+    let a = THREE.MathUtils.degToRad(deg + (Math.random() - 0.5) * 14), x = cx, y = cy;
+    const pts = [[x, y]], seg = 0.11 * U, n = Math.round(len / 0.11);
+    for (let i = 0; i < n; i++) {
+      a += (Math.random() - 0.5) * 0.9;
+      x += Math.cos(a) * seg; y -= Math.sin(a) * seg; pts.push([x, y]);
+    }
+    return pts;
+  });
+}
+function drawCracks(n) {
+  const g = crackO.g; g.clearRect(0, 0, 512, 512);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (let pass = 0; pass < 2; pass++) {
+    g.strokeStyle = pass ? 'rgba(255,190,210,.95)' : 'rgba(40,0,12,.95)';
+    g.lineWidth = pass ? 2.5 : 8;
+    for (let i = 0; i < n; i++) {
+      g.beginPath();
+      ov.paths[i].forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.stroke();
+    }
+  }
+  crackO.t.needsUpdate = true;
+}
+function wrapLines(g, text, W) {
+  const words = text.split(' '), lines = []; let cur = '';
+  words.forEach((w) => { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > W && cur) { lines.push(cur); cur = w; } else cur = t; });
+  if (cur) lines.push(cur); return lines;
+}
+function drawText(text) {
+  const g = textO.g; g.clearRect(0, 0, 1024, 1024);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const W = 780, H = 640; let fs = 130, lines = [];
+  for (; fs >= 30; fs -= 4) {
+    g.font = '800 ' + fs + 'px system-ui, "Segoe UI", Roboto, Arial, sans-serif';
+    lines = wrapLines(g, text, W);
+    if (lines.length * fs * 1.15 <= H && lines.every((l) => g.measureText(l).width <= W + 20)) break;
+  }
+  const lh = fs * 1.15, y0 = 512 - (lines.length - 1) * lh / 2;
+  g.lineJoin = 'round'; g.lineWidth = Math.max(6, fs * 0.12); g.strokeStyle = 'rgba(120,0,40,.85)'; g.fillStyle = '#fff';
+  lines.forEach((l, i) => { g.strokeText(l, 512, y0 + i * lh); g.fillText(l, 512, y0 + i * lh); });
+  textO.t.needsUpdate = true;
+}
+function hideText() { ov.textTarget = 0; updateHint(); }
+
+const pipsEl = $('pips');
+for (let i = 0; i < 5; i++) pipsEl.appendChild(document.createElement('i'));
+const plural = (n) => (n === 1 ? 'удар' : n < 5 ? 'удара' : 'ударов');
+function updateHint() {
+  const h = $('hint'), textShowing = ov.textTarget > 0;
+  let msg, filled;
+  const pos = hits ? (hits - 1) % 5 + 1 : 0;
+  if (finaleDone) { msg = 'С днём рождения! 🌹 Кликай по букету — полетят лепестки. <b>«↺ Заново»</b> — начать сначала'; filled = 5; }
+  else if (!hits) { msg = '👆 <b>Кликай или тапай по экрану</b> (или жми пробел) — боксёр будет бить по сердцу'; filled = 0; }
+  else if (textShowing) { msg = '💌 Послание внутри сердца. <b>Кликни ещё раз</b>, чтобы продолжить'; filled = 5; }
+  else {
+    filled = hits % 5 === 0 ? 0 : pos;
+    const left = hits % 5 === 0 ? 5 : 5 - pos;
+    if (hits >= 15) msg = '💥 Сердце вот-вот взорвётся! Ещё <b>' + left + ' ' + plural(left) + '</b>';
+    else msg = 'Бей ещё — сердце трескается! До послания: <b>' + left + ' ' + plural(left) + '</b>';
+  }
+  h.innerHTML = msg;
+  [...pipsEl.children].forEach((e, i) => e.classList.toggle('on', i < filled));
+}
+function stageHit(now) {
+  if (finaleDone) return;
+  const stage = Math.floor((hits - 1) / 5), pos = (hits - 1) % 5 + 1;
+  if (pos === 1) { ov.paths = genCracks(); ov.healing = false; ov.crackN = 0; }
+  if (pos < 5) {
+    ov.crackN = pos; ov.crackA = 1; ov.healing = false; drawCracks(pos);
+    shake += 0.06 * pos;
+  } else if (stage < 3) {
+    drawText(STAGE_TEXTS[stage]);
+    ov.textTarget = 1; ov.shownAt = now; ov.healing = true;
+    flashA = 0.6; shake = 0.35; hs.glow = 1;
+    burst(heartGroup.position.clone(), 0);
+  } else {
+    finale();
+  }
+  updateHint();
+}
+function updateHeartOverlay(dt, now) {
+  ov.textA += (ov.textTarget - ov.textA) * Math.min(1, dt * 6);
+  textPlane.material.opacity = ov.textA; textPlane.visible = ov.textA > 0.01;
+  if (ov.healing) { ov.crackA = Math.max(0, ov.crackA - dt * 1.6); if (ov.crackA === 0) { ov.healing = false; ov.crackN = 0; } }
+  crackPlane.material.opacity = ov.crackA; crackPlane.visible = ov.crackA > 0.01;
+  if (ov.textTarget && now - ov.shownAt > 14) hideText();
 }
 
 // ───────────────────────── финал: взрыв, букет, лепестки ─────────────────────────
 const heartGeo = heartGroup.children[0].geometry;
-const STAGE_TEXT = {
-  1: 'С днём рождения, Зарина!',
-  6: 'Оставайся такой же благородной, изумительной и сногшибательной девушкой',
-  11: 'Желаю тебе всего наилучшего, чтоб ты получила всё, чего ты хочешь добиться',
-};
 const FINAL_TEXT = 'С днём рождения, Зарина! 🌹';
 let finaleDone = false;
 function setBanner(text) {
@@ -489,6 +596,7 @@ function finale() {
   shake = 0.7; flashA = 1;
   setBanner(FINAL_TEXT);
   $('again').style.display = 'block';
+  updateHint();
 }
 
 function resetAll() {
@@ -497,13 +605,15 @@ function resetAll() {
   heartGroup.visible = true; bouquet.visible = false; petals.visible = false; ring.visible = false;
   shards.forEach((p) => scene.remove(p.m)); shards.length = 0;
   hs.off.set(0, 0, 0); hs.vel.set(0, 0, 0);
-  setBanner(''); $('again').style.display = 'none';
+  ov.textTarget = 0; ov.textA = 0; ov.crackA = 0; ov.crackN = 0; ov.healing = false;
+  setBanner(''); $('again').style.display = 'none'; updateHint();
 }
 $('again').addEventListener('pointerdown', (e) => e.stopPropagation());
 $('again').addEventListener('click', (e) => { e.stopPropagation(); resetAll(); });
 
 const elastic = (x) => (x >= 1 ? 1 : Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * (2 * Math.PI) / 3) + 1);
 function updateFinale(dt, now) {
+  updateHeartOverlay(dt, now);
   // осколки
   for (let i = shards.length - 1; i >= 0; i--) {
     const s = shards[i]; s.life += dt;
@@ -571,7 +681,7 @@ function updateArm(arm, now) {
   const guard = new V3(arm.side * 0.5, 1.28, 0.66).clone();
   torso.localToWorld(guard);
   // цель удара — поверхность сердца
-  const contact = new V3(1.5, 0.3 + (arm.side === 1 ? 0.12 : -0.12), arm.side * 0.28 + 0.05).add(heartGroup.position);
+  const contact = new V3(1.75, 0.3 + (arm.side === 1 ? 0.12 : -0.12), arm.side * 0.28 + 0.05).add(heartGroup.position);
   vT.copy(guard).lerp(contact, p);
   // полюс (куда смотрит локоть): вниз и наружу, при ударе — вниз/наружу чуть меньше
   vP.set(arm.side * 0.9, -1.0, -0.15 + 0.4 * p);
@@ -599,7 +709,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const needW = 3.7, needH = 3.9;
+  const needW = 3.9, needH = 4.1;
   camera.userData.dist = Math.max(needH / t, needW / (t * camera.aspect));
   camera.updateProjectionMatrix();
 }
@@ -646,7 +756,8 @@ function frame() {
   heartGroup.position.x += (Math.random() - 0.5) * 0.07 * bu; heartGroup.position.y += (Math.random() - 0.5) * 0.07 * bu;
   heartGroup.rotation.z = hs.rot; heartGroup.rotation.y = Math.sin(now * 0.8) * 0.18 + hs.off.x * -0.2;
   const sq = hs.squash;
-  heartGroup.scale.set(beat * (1 - 0.2 * sq), beat * (1 + 0.1 * sq), beat * (1 + 0.1 * sq));
+  const HS = 1.2;
+  heartGroup.scale.set(HS * beat * (1 - 0.2 * sq), HS * beat * (1 + 0.1 * sq), HS * beat * (1 + 0.1 * sq));
   heartMat.emissiveIntensity = 0.12 + hs.glow * 1.2 + (beat - 1) * 2 + bu * 0.6;
   heartLight.intensity = 4 + hs.glow * 30;
   heartLight.position.set(heartGroup.position.x, heartGroup.position.y + 0.5, 2);
@@ -678,6 +789,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 let hold = false;
+updateHint();
 window.__game = { hold: (v) => { hold = v; }, arms, punch, hits: () => hits };
 requestAnimationFrame(frame);
 })();
