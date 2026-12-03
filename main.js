@@ -497,7 +497,7 @@ function updateHint() {
   const h = $('hint'), textShowing = ov.textTarget > 0;
   let msg, filled;
   const pos = hits ? (hits - 1) % 5 + 1 : 0;
-  if (finaleDone) { msg = 'С днём рождения! 🌹 Кликай по букету — полетят лепестки. <b>«↺ Заново»</b> — начать сначала'; filled = 5; }
+  if (finaleDone) { msg = 'С днём рождения! 🌹 Кликай по букету — полетят лепестки.'; filled = 5; }
   else if (!hits) { msg = '👆 <b>Кликай или тапай по экрану</b> (или жми пробел) — боксёр будет бить по сердцу'; filled = 0; }
   else if (textShowing) { msg = performance.now() < lockUntil ? '💌 Читай послание…' : '💌 Послание внутри сердца. <b>Кликни ещё раз</b>, чтобы продолжить'; filled = 5; }
   else {
@@ -728,7 +728,6 @@ function finale() {
   bq.t = 0; bouquet.visible = true;
   shake = 0.7; flashA = 1;
   setBanner(FINAL_TEXT);
-  $('again').style.display = 'block';
   $('frames').classList.add('on');
   updateHint();
 }
@@ -742,10 +741,8 @@ function resetAll() {
   hs.off.set(0, 0, 0); hs.vel.set(0, 0, 0);
   ov.textTarget = 0; ov.textA = 0; ov.crackA = 0; ov.crackN = 0; ov.healing = false; ov.regrowT = -1; ov.fadeT = -1; heartMat.opacity = 1;
   heartShell.visible = true; heartShell.scale.setScalar(1);
-  setBanner(''); $('again').style.display = 'none'; $('frames').classList.remove('on'); updateHint();
+  setBanner(''); $('frames').classList.remove('on'); updateHint();
 }
-$('again').addEventListener('pointerdown', (e) => e.stopPropagation());
-$('again').addEventListener('click', (e) => { e.stopPropagation(); resetAll(); });
 
 const elastic = (x) => (x >= 1 ? 1 : Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * (2 * Math.PI) / 3) + 1);
 function updateFinale(dt, now) {

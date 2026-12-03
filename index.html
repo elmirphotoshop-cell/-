@@ -39,7 +39,6 @@
   .banner.out { animation: bout .4s ease-in forwards; }
   @keyframes bin { from { opacity: 0; transform: translateX(-50%) translateY(18px) scale(.85); } to { opacity: 1; transform: translateX(-50%); } }
   @keyframes bout { to { opacity: 0; transform: translateX(-50%) translateY(-14px); } }
-  #again { position: absolute; top: 16px; left: 16px; pointer-events: auto; display: none; background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; backdrop-filter: blur(6px); }
   .frames { position: absolute; inset: 0; pointer-events: none; }
   .frame { position: absolute; top: 50%; width: clamp(96px, 15vw, 200px); aspect-ratio: 9 / 16; padding: 7px; border-radius: 14px; opacity: 0; visibility: hidden;
     background: linear-gradient(135deg, #fff2c9, #e8b95a 28%, #fff0b8 50%, #c98f2d 75%, #ffe9a6);
@@ -83,7 +82,6 @@
     <div class="frame l"><span class="bow tl">🎀</span><img src="photos/p1.jpg" alt=""><span class="bow br">💖</span></div>
     <div class="frame r"><span class="bow tl">💖</span><img src="photos/p2.jpg" alt=""><span class="bow br">🎀</span></div>
   </div>
-  <button id="again" type="button">↺ Заново</button>
   <div class="start" id="start">Кликай!</div>
   <div class="hint" id="hint"></div>
 </div>
