@@ -291,7 +291,9 @@ function startMusic() {
 music.addEventListener('ended', () => { music.currentTime = MUSIC_START; music.play(); });
 let nextSide = 1;
 let hits = 0, combo = 0, lastHit = -10, started = false;
+let lockUntil = 0;
 function punch() {
+  if (performance.now() < lockUntil) return;        // первые 2 секунды после появления текста клики не считаются
   const arm = nextSide === 1 ? armL : armR;
   nextSide *= -1;
   arm.t = 0; arm.hit = false;
@@ -497,7 +499,7 @@ function updateHint() {
   const pos = hits ? (hits - 1) % 5 + 1 : 0;
   if (finaleDone) { msg = 'С днём рождения! 🌹 Кликай по букету — полетят лепестки. <b>«↺ Заново»</b> — начать сначала'; filled = 5; }
   else if (!hits) { msg = '👆 <b>Кликай или тапай по экрану</b> (или жми пробел) — боксёр будет бить по сердцу'; filled = 0; }
-  else if (textShowing) { msg = '💌 Послание внутри сердца. <b>Кликни ещё раз</b>, чтобы продолжить'; filled = 5; }
+  else if (textShowing) { msg = performance.now() < lockUntil ? '💌 Читай послание…' : '💌 Послание внутри сердца. <b>Кликни ещё раз</b>, чтобы продолжить'; filled = 5; }
   else {
     filled = hits % 5 === 0 ? 0 : pos;
     const left = hits % 5 === 0 ? 5 : 5 - pos;
@@ -520,6 +522,7 @@ function stageHit(now) {
     crumbleShell();
     ov.fadeT = 0; ov.healing = true; hs.squash = 0.7;
     ov.textTarget = 1; ov.shownAt = now;
+    lockUntil = performance.now() + 2000; setTimeout(updateHint, 2050);
     flashA = 0.6; shake = 0.35; hs.glow = 1;
     burst(heartGroup.position.clone(), 0);
   } else {
@@ -731,6 +734,7 @@ function finale() {
 }
 
 function resetAll() {
+  lockUntil = 0;
   finaleDone = false; hits = 0; combo = 0; started = true;
   $('count').textContent = '0'; $('combo').classList.remove('on');
   heartGroup.visible = true; bouquet.visible = false; petals.visible = false; ring.visible = false;
