@@ -6,7 +6,7 @@
 <title>Бей сердце</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Pacifico&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lobster&display=swap" rel="stylesheet">
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -25,22 +25,21 @@
   .combo { height: 22px; margin-top: 8px; font-weight: 700; color: #ffd24a; opacity: 0; transition: opacity .2s; }
   .combo.on { opacity: 1; }
   .hint { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 92vw; text-align: center; font-size: 15px; line-height: 1.35; padding: 9px 16px; border-radius: 16px; background: rgba(0,0,0,.38); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(6px); }
+  .start { position: absolute; left: 50%; bottom: 21%; transform: translateX(-50%); font-family: Lobster, cursive; font-size: clamp(54px, 11vw, 124px); line-height: 1; white-space: nowrap; color: #fff; text-shadow: 0 0 28px #ff2a6a, 0 6px 0 #b3003f; animation: startPulse 1.2s ease-in-out infinite; transition: opacity .35s; }
+  .start.gone { opacity: 0 !important; animation: none; }
+  @keyframes startPulse { 50% { transform: translateX(-50%) scale(1.1); } }
   .hint b { color: #ff8fb4; }
   .pips { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
   .pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); transition: all .25s; }
   .pips i.on { background: #ff3b6b; border-color: #ff3b6b; box-shadow: 0 0 12px #ff3b6b; transform: scale(1.15); }
-  @media (max-width: 600px) { .hint { bottom: 112px; font-size: 14px; } }
+  @media (max-width: 600px) { .hint { font-size: 14px; } }
   .hint.gone { opacity: 0 !important; animation: none; }
   @keyframes pulse { 50% { opacity: .35; } }
-  #gloves { position: absolute; top: 16px; right: 16px; pointer-events: auto; background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; backdrop-filter: blur(6px); }
-  #gloves:active { transform: scale(.96); }
-  @media (max-width: 600px) { #gloves { top: auto; right: auto; left: 50%; bottom: 60px; transform: translateX(-50%); } #gloves:active { transform: translateX(-50%) scale(.96); } }
-  .banner { font-family: Pacifico, 'Marck Script', 'Segoe Script', cursive; font-weight: 400 !important; position: absolute; top: 132px; left: 50%; width: min(92vw, 900px); text-align: center; font-weight: 800; font-size: clamp(22px, 4.4vw, 46px); line-height: 1.2; background: linear-gradient(90deg, #ffd1e3, #fff, #ffb3d1); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 14px rgba(255, 40, 120, .75)); transform: translateX(-50%); animation: bin .7s cubic-bezier(.2, 1.4, .4, 1) both; }
+  .banner { font-family: Lobster, 'Segoe Script', cursive; font-weight: 400 !important; position: absolute; top: 132px; left: 50%; width: min(92vw, 900px); text-align: center; font-weight: 800; font-size: clamp(22px, 4.4vw, 46px); line-height: 1.2; background: linear-gradient(90deg, #ffd1e3, #fff, #ffb3d1); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 14px rgba(255, 40, 120, .75)); transform: translateX(-50%); animation: bin .7s cubic-bezier(.2, 1.4, .4, 1) both; }
   .banner.out { animation: bout .4s ease-in forwards; }
   @keyframes bin { from { opacity: 0; transform: translateX(-50%) translateY(18px) scale(.85); } to { opacity: 1; transform: translateX(-50%); } }
   @keyframes bout { to { opacity: 0; transform: translateX(-50%) translateY(-14px); } }
-  #musicBtn { position: absolute; top: 16px; left: 16px; pointer-events: auto; background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; backdrop-filter: blur(6px); }
-  #again { position: absolute; top: 58px; left: 16px; pointer-events: auto; display: none; background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; backdrop-filter: blur(6px); }
+  #again { position: absolute; top: 16px; left: 16px; pointer-events: auto; display: none; background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; backdrop-filter: blur(6px); }
   .frames { position: absolute; inset: 0; pointer-events: none; }
   .frame { position: absolute; top: 50%; width: clamp(96px, 15vw, 200px); aspect-ratio: 9 / 16; padding: 7px; border-radius: 14px; opacity: 0; visibility: hidden;
     background: linear-gradient(135deg, #fff2c9, #e8b95a 28%, #fff0b8 50%, #c98f2d 75%, #ffe9a6);
@@ -80,13 +79,12 @@
     <div class="pips" id="pips"></div>
     <div class="combo" id="combo"></div>
   </div>
-  <button id="gloves" type="button">🥊 Перчатки: вкл</button>
   <div class="frames" id="frames">
     <div class="frame l"><span class="bow tl">🎀</span><img src="photos/p1.jpg" alt=""><span class="bow br">💖</span></div>
     <div class="frame r"><span class="bow tl">💖</span><img src="photos/p2.jpg" alt=""><span class="bow br">🎀</span></div>
   </div>
-  <button id="musicBtn" type="button">🔊 Музыка</button>
   <button id="again" type="button">↺ Заново</button>
+  <div class="start" id="start">Кликай!</div>
   <div class="hint" id="hint"></div>
 </div>
 <div id="err">Не удалось запустить WebGL в этом браузере.</div>

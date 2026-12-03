@@ -82,7 +82,7 @@ scene.add(floor);
 const heartGroup = new THREE.Group();
 scene.add(heartGroup);
 const heartMat = new THREE.MeshPhysicalMaterial({
-  color: 0xe0123f, roughness: 0.22, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.1,
+  transparent: true, color: 0xe0123f, roughness: 0.22, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.1,
   emissive: 0xff0a3c, emissiveIntensity: 0.12,
 });
 let heartShell, heartInner;
@@ -263,15 +263,7 @@ function makeArm(side) {
 const armL = makeArm(+1);   // левая рука персонажа (с часами)
 const armR = makeArm(-1);
 
-const gloveBtn = $('gloves');
-let glovesOn = true;
-function applyGloves() {
-  arms.forEach((a) => { a.glove.visible = glovesOn; a.fist.visible = !glovesOn; });
-  gloveBtn.textContent = glovesOn ? '🥊 Перчатки: вкл' : '🥊 Перчатки: выкл';
-}
-gloveBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-gloveBtn.addEventListener('click', (e) => { e.stopPropagation(); glovesOn = !glovesOn; applyGloves(); });
-applyGloves();
+arms.forEach((a) => { a.glove.visible = true; a.fist.visible = false; });
 
 // ───────────────────────── логика ─────────────────────────
 const ROOT_BASE = new V3(2.75, FLOOR_Y, 0.15);
@@ -297,15 +289,6 @@ function startMusic() {
   const pr = music.play(); if (pr && pr.catch) pr.catch(() => { musicStarted = false; });
 }
 music.addEventListener('ended', () => { music.currentTime = MUSIC_START; music.play(); });
-const musicBtn = $('musicBtn');
-function paintMusicBtn() { musicBtn.textContent = musicOn ? '🔊 Музыка' : '🔇 Музыка'; }
-musicBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-musicBtn.addEventListener('click', (e) => {
-  e.stopPropagation(); musicOn = !musicOn;
-  if (musicOn) { if (!musicStarted) startMusic(); else music.play(); } else music.pause();
-  paintMusicBtn();
-});
-paintMusicBtn();
 let nextSide = 1;
 let hits = 0, combo = 0, lastHit = -10, started = false;
 function punch() {
@@ -313,10 +296,11 @@ function punch() {
   nextSide *= -1;
   arm.t = 0; arm.hit = false;
   startMusic();
+  $('start').classList.add('gone');
   if (typeof ov !== 'undefined' && ov.textTarget) hideText();
   if (!started) { started = true;  }
 }
-window.addEventListener('pointerdown', (e) => { if (e.target === gloveBtn || e.target === musicBtn) return; punch(); });
+window.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('button')) return; punch(); });
 window.addEventListener('keydown', (e) => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) punch(); } });
 
 // эффекты
@@ -377,13 +361,13 @@ const STAGE_TEXTS = [
   'Оставайся такой же благородной, изумительной и сногшибательной девушкой',
   'Желаю тебе всего наилучшего, чтоб ты получила всё, чего ты хочешь добиться',
 ];
-const ov = { regrowT: -1, crackN: 0, crackA: 0, healing: false, textA: 0, textTarget: 0, shownAt: 0, paths: [] };
+const ov = { fadeT: -1, regrowT: -1, crackN: 0, crackA: 0, healing: false, textA: 0, textTarget: 0, shownAt: 0, paths: [] };
 function makeOverlay(w, h) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return { c, g: c.getContext('2d'), t };
 }
-const crackO = makeOverlay(512, 512), textO = makeOverlay(1024, 1024);
+const crackO = makeOverlay(1024, 1024), textO = makeOverlay(1024, 1024);
 function overlayPlane(o, size, y, z) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: o.t, transparent: true, depthWrite: false, opacity: 0, toneMapped: false }));
   m.position.set(0, y, z); m.renderOrder = 3; m.visible = false; heartGroup.add(m); return m;
@@ -391,59 +375,90 @@ function overlayPlane(o, size, y, z) {
 const crackPlane = overlayPlane(crackO, 2.9, 0, 0.63);
 const textPlane = overlayPlane(textO, 2.0, 0.1, 0.64);
 
-function genCracks() {
-  const spots = [[-0.55, 0.45], [0.55, 0.5], [0.05, -0.15], [-0.4, -0.45], [0.5, -0.3]];
-  for (let i = spots.length - 1; i > 0; i--) { const k = (Math.random() * (i + 1)) | 0; [spots[i], spots[k]] = [spots[k], spots[i]]; }
-  return spots.map(([x, y]) => {
-    x += (Math.random() - 0.5) * 0.2; y += (Math.random() - 0.5) * 0.2;
-    const r = 0.27 + Math.random() * 0.1, n = 9, rot = Math.random() * 6.28, pts = [];
-    for (let i = 0; i < n; i++) {
-      const a = rot + (i / n) * 6.283, rr = r * (0.65 + Math.random() * 0.5);
-      pts.push([Math.cos(a) * rr, Math.sin(a) * rr]);
-    }
-    return { x, y, r, pts };
-  });
-}
-function drawCracks(n) {          // выбоины на месте отколовшейся корочки
-  const g = crackO.g, U = 512 / 2.9; g.clearRect(0, 0, 512, 512);
-  g.lineJoin = 'round';
+const HEART_YC = (() => { let lo = 1e9, hi = -1e9; for (let i = 0; i <= 360; i++) { const t = i / 360 * Math.PI * 2, y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t); lo = Math.min(lo, y); hi = Math.max(hi, y); } return (lo + hi) / 2; })();
+function crackWalk(x, y, ang, len, depth) {
+  const out = [], pts = [[x, y]], step = 0.045, n = Math.max(3, Math.round(len / step));
   for (let i = 0; i < n; i++) {
-    const h = ov.paths[i], cx = 256 + h.x * U, cy = 256 - h.y * U;
-    const path = () => { g.beginPath(); h.pts.forEach(([px, py], k) => (k ? g.lineTo : g.moveTo).call(g, cx + px * U, cy - py * U)); g.closePath(); };
-    g.save();
-    path(); g.shadowColor = 'rgba(255,255,255,.8)'; g.shadowBlur = 10; g.strokeStyle = 'rgba(255,225,235,.95)'; g.lineWidth = 7; g.stroke();   // светлый скол по краю
-    g.restore();
-    path(); const gr = g.createRadialGradient(cx, cy, 2, cx, cy, h.r * U * 1.1);
-    gr.addColorStop(0, '#ffc9de'); gr.addColorStop(0.7, '#ff94bd'); gr.addColorStop(1, '#f0629a');
-    g.fillStyle = gr; g.fill();
-    path(); g.strokeStyle = 'rgba(120,0,40,.9)'; g.lineWidth = 3; g.stroke();
-    // мелкие трещинки от выбоины
-    g.strokeStyle = 'rgba(130,10,55,.75)'; g.lineWidth = 2;
-    for (let k = 0; k < 4; k++) {
-      const a = Math.random() * 6.28, l0 = h.r * U * 0.9, l1 = l0 + 10 + Math.random() * 22;
-      g.beginPath(); g.moveTo(cx + Math.cos(a) * l0, cy + Math.sin(a) * l0);
-      g.lineTo(cx + Math.cos(a + 0.2) * (l0 + l1) / 2, cy + Math.sin(a + 0.2) * (l0 + l1) / 2);
-      g.lineTo(cx + Math.cos(a - 0.1) * l1, cy + Math.sin(a - 0.1) * l1); g.stroke();
+    ang += (Math.random() - 0.5) * 0.75;
+    x += Math.cos(ang) * step; y += Math.sin(ang) * step; pts.push([x, y]);
+    if (depth < 2 && i > 1 && i < n - 2 && Math.random() < 0.2) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      out.push(...crackWalk(x, y, ang + side * (0.55 + Math.random() * 0.7), len * (0.3 + Math.random() * 0.25) * (1 - i / n * 0.5), depth + 1));
     }
   }
+  return [{ pts, depth }, ...out];
+}
+function genCracks() {
+  const spots = [[-0.5, 0.5], [0.5, 0.45], [0.0, -0.1], [-0.4, -0.55], [0.45, -0.35]];
+  for (let i = spots.length - 1; i > 0; i--) { const k = (Math.random() * (i + 1)) | 0; [spots[i], spots[k]] = [spots[k], spots[i]]; }
+  return spots.map(([x, y]) => {
+    x += (Math.random() - 0.5) * 0.18; y += (Math.random() - 0.5) * 0.18;
+    const arms = 3 + ((Math.random() * 3) | 0), a0 = Math.random() * 6.28, lines = [];
+    for (let a = 0; a < arms; a++) lines.push(...crackWalk(x, y, a0 + (a / arms) * 6.283 + (Math.random() - 0.5) * 0.6, 0.38 + Math.random() * 0.38, 0));
+    return { x, y, lines };
+  });
+}
+function drawCracks(n) {          // трещины от ударов: ветвятся, сужаются, светятся розовым снизу
+  const g = crackO.g, U = 1024 / 2.9; g.clearRect(0, 0, 1024, 1024);
+  g.save();
+  g.beginPath();
+  const HS = 0.07 * 0.93;
+  for (let i = 0; i <= 120; i++) {
+    const t = (i / 120) * Math.PI * 2;
+    const hx = 16 * Math.pow(Math.sin(t), 3), hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+    g[i ? 'lineTo' : 'moveTo'](512 + hx * HS * U, 512 - (hy - HEART_YC) * HS * U);
+  }
+  g.closePath(); g.clip();
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const W0 = [10, 6, 3.6];
+  const stroke = (line, widthMul, color) => {
+    const P = line.pts, w0 = W0[line.depth] * widthMul;
+    for (let i = 1; i < P.length; i++) {
+      g.beginPath();
+      g.moveTo(512 + P[i - 1][0] * U, 512 - P[i - 1][1] * U); g.lineTo(512 + P[i][0] * U, 512 - P[i][1] * U);
+      g.lineWidth = Math.max(1, w0 * (1 - 0.65 * i / P.length)); g.strokeStyle = color; g.stroke();
+    }
+  };
+  for (let i = 0; i < n; i++) {
+    const h = ov.paths[i], cx = 512 + h.x * U, cy = 512 - h.y * U;
+    const gr = g.createRadialGradient(cx, cy, 0, cx, cy, 34);                                   // сколотое место удара
+    gr.addColorStop(0, 'rgba(255,215,230,.85)'); gr.addColorStop(1, 'rgba(255,215,230,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, 34, 0, 6.283); g.fill();
+    h.lines.forEach((l) => stroke(l, 2.0, 'rgba(255,205,222,.55)'));                            // светлый скол вокруг
+    h.lines.forEach((l) => stroke(l, 1.15, 'rgba(255,120,170,.95)'));                           // розовый слой в глубине
+    h.lines.forEach((l) => stroke(l, 0.6, 'rgba(70,0,22,.95)'));                                // тёмная щель
+  }
+  g.restore();
   crackO.t.needsUpdate = true;
 }
 // осколки корочки, которые отваливаются от сердца
 const chipGeos = [new THREE.TetrahedronGeometry(1), new THREE.IcosahedronGeometry(1, 0), new THREE.OctahedronGeometry(1)].flatMap((g0) =>
   [0, 1].map(() => { const g = g0.clone(); g.scale(0.8 + Math.random() * 0.5, 0.35 + Math.random() * 0.3, 0.7 + Math.random() * 0.5); return g; }));
 const chipMat = new THREE.MeshPhysicalMaterial({ color: 0xe0123f, roughness: 0.28, clearcoat: 1, emissive: 0x550010, emissiveIntensity: 0.5 });
-function spawnChips(hole, n, big) {
-  const c = new V3(hole ? hole.x : 0, hole ? hole.y : 0.1, 0.62);
-  heartGroup.localToWorld(c);
+function addChip(local, sc, v, delay) {
+  const c = new V3(local.x, local.y, 0.62); heartGroup.localToWorld(c);
+  const m = new THREE.Mesh(chipGeos[(Math.random() * chipGeos.length) | 0], chipMat);
+  m.scale.setScalar(sc); m.position.copy(c); m.visible = !delay;
+  m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+  scene.add(m);
+  shards.push({ m, v, spin: new V3(Math.random() * 9, Math.random() * 9, Math.random() * 9), life: 0, sc, delay: delay || 0 });
+}
+function spawnChips(hole, n) {      // мелкие кусочки от удара
   for (let i = 0; i < n; i++) {
-    const m = new THREE.Mesh(chipGeos[(Math.random() * chipGeos.length) | 0], chipMat);
-    const sc = (big ? 0.05 : 0.06) + Math.random() * (big ? 0.09 : 0.1); m.scale.setScalar(sc);
-    const off = new V3((Math.random() - 0.5) * (big ? 1.6 : 0.5), (Math.random() - 0.5) * (big ? 1.4 : 0.5), 0);
-    m.position.copy(c).add(off);
-    const v = new V3(off.x * 2 + (Math.random() - 0.5) * 3, 0.5 + Math.random() * 3, 0.5 + Math.random() * 2);
-    m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
-    scene.add(m);
-    shards.push({ m, v, spin: new V3(Math.random() * 9, Math.random() * 9, Math.random() * 9), life: 0, sc });
+    const lp = { x: hole.x + (Math.random() - 0.5) * 0.35, y: hole.y + (Math.random() - 0.5) * 0.35 };
+    addChip(lp, 0.04 + Math.random() * 0.06, new V3((Math.random() - 0.5) * 3, 0.5 + Math.random() * 2.5, 0.5 + Math.random() * 2.5), 0);
+  }
+}
+function crumbleShell() {            // красный слой осыпается по всей поверхности сверху вниз
+  let made = 0, guard = 0;
+  while (made < 110 && guard++ < 4000) {
+    const x = (Math.random() - 0.5) * 2.6, y = (Math.random() - 0.5) * 2.6;
+    const X = x / 1.2, Y = (y + 0.15) / 1.2;
+    if (Math.pow(X * X + Y * Y - 1, 3) - X * X * Y * Y * Y > 0) continue;
+    made++;
+    const delay = (1.3 - y) / 2.6 * 0.55 + Math.random() * 0.12;
+    addChip({ x, y }, made % 7 === 0 ? 0.09 + Math.random() * 0.06 : 0.035 + Math.random() * 0.06,
+      new V3((Math.random() - 0.5) * 1.6, -0.3 + Math.random() * 0.8, 0.3 + Math.random() * 1.2), delay);
   }
 }
 function wrapLines(g, text, W) {
@@ -454,25 +469,25 @@ function wrapLines(g, text, W) {
 function drawText(text) {
   const g = textO.g; g.clearRect(0, 0, 1024, 1024);
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  const W = 760, H = 620; let fs = 120, lines = [];
+  const W = 790, H = 640; let fs = 128, lines = [];
   for (; fs >= 30; fs -= 4) {
-    g.font = '400 ' + fs + 'px Pacifico, "Marck Script", "Segoe Script", cursive';
+    g.font = '400 ' + fs + 'px Lobster, "Segoe Script", cursive';
     lines = wrapLines(g, text, W);
     if (lines.length * fs * 1.3 <= H && lines.every((l) => g.measureText(l).width <= W + 20)) break;
   }
   const lh = fs * 1.3, y0 = 512 - (lines.length - 1) * lh / 2;
-  g.lineJoin = 'round'; g.lineWidth = Math.max(6, fs * 0.13); g.strokeStyle = 'rgba(176,30,98,.9)'; g.fillStyle = '#fff'; g.shadowColor = 'rgba(120,0,50,.45)'; g.shadowBlur = 10;
+  g.lineJoin = 'round'; g.lineWidth = Math.max(8, fs * 0.16); g.strokeStyle = 'rgba(140,10,70,.95)'; g.fillStyle = '#fff'; g.shadowColor = 'rgba(120,0,50,.45)'; g.shadowBlur = 10;
   lines.forEach((l, i) => { g.strokeText(l, 512, y0 + i * lh); g.fillText(l, 512, y0 + i * lh); });
   textO.t.needsUpdate = true;
 }
 function regrowShell() {
-  if (heartShell.visible) return;
-  heartShell.visible = true; heartShell.scale.setScalar(0.7); ov.regrowT = 0;
+  if (heartShell.visible && ov.fadeT < 0) return;
+  ov.fadeT = -1; heartMat.opacity = 1; heartShell.visible = true; heartShell.scale.setScalar(0.7); ov.regrowT = 0;
   burst(heartGroup.position.clone(), 0);
 }
 function hideText() { ov.textTarget = 0; regrowShell(); updateHint(); }
 
-if (document.fonts && document.fonts.load) document.fonts.load('40px Pacifico', 'Зарина');
+if (document.fonts && document.fonts.load) document.fonts.load('40px Lobster', 'Зарина');
 const pipsEl = $('pips');
 for (let i = 0; i < 5; i++) pipsEl.appendChild(document.createElement('i'));
 const plural = (n) => (n === 1 ? 'удар' : n < 5 ? 'удара' : 'ударов');
@@ -498,12 +513,12 @@ function stageHit(now) {
   if (pos === 1) { ov.paths = genCracks(); ov.healing = false; ov.crackN = 0; }
   if (pos < 5) {
     ov.crackN = pos; ov.crackA = 1; ov.healing = false; drawCracks(pos);
-    spawnChips(ov.paths[pos - 1], 7 + pos * 2, false);
+    spawnChips(ov.paths[pos - 1], 6 + pos * 2);
     shake += 0.06 * pos;
   } else if (stage < 3) {
     drawText(STAGE_TEXTS[stage]);
-    ov.paths.forEach((h) => spawnChips(h, 9, true)); spawnChips(null, 20, true);
-    heartShell.visible = false; ov.crackA = 0; ov.crackN = 0; ov.healing = false; hs.squash = 1;
+    crumbleShell();
+    ov.fadeT = 0; ov.healing = true; hs.squash = 0.7;
     ov.textTarget = 1; ov.shownAt = now;
     flashA = 0.6; shake = 0.35; hs.glow = 1;
     burst(heartGroup.position.clone(), 0);
@@ -515,7 +530,11 @@ function stageHit(now) {
 function updateHeartOverlay(dt, now) {
   ov.textA += (ov.textTarget - ov.textA) * Math.min(1, dt * 6);
   textPlane.material.opacity = ov.textA; textPlane.visible = ov.textA > 0.01;
-  if (ov.healing) { ov.crackA = Math.max(0, ov.crackA - dt * 0.9); if (ov.crackA === 0) { ov.healing = false; ov.crackN = 0; } }
+  if (ov.healing) { ov.crackA = Math.max(0, ov.crackA - dt * 1.5); if (ov.crackA === 0) { ov.healing = false; ov.crackN = 0; } }
+  if (ov.fadeT >= 0) {
+    ov.fadeT += dt; heartMat.opacity = Math.max(0, 1 - ov.fadeT / 0.7);
+    if (ov.fadeT >= 0.7) { ov.fadeT = -1; heartShell.visible = false; heartMat.opacity = 1; }
+  }
   if (ov.regrowT >= 0) {
     ov.regrowT += dt; const k = Math.min(ov.regrowT / 0.7, 1);
     heartShell.scale.setScalar(0.7 + 0.3 * elastic(k));
@@ -542,56 +561,120 @@ function setBanner(text) {
 const ROSES = 101;
 const bouquet = new THREE.Group(); bouquet.visible = false; scene.add(bouquet);
 const bouquetInner = new THREE.Group(); bouquetInner.rotation.x = 0.28; bouquet.add(bouquetInner);
+function mergeGeos(list) {
+  let vc = 0, ic = 0;
+  list.forEach((g) => { vc += g.attributes.position.count; ic += g.index.count; });
+  const pos = new Float32Array(vc * 3), nor = new Float32Array(vc * 3), col = new Float32Array(vc * 3), idx = new Uint32Array(ic);
+  let vo = 0, io = 0;
+  list.forEach((g) => {
+    pos.set(g.attributes.position.array, vo * 3); nor.set(g.attributes.normal.array, vo * 3); col.set(g.attributes.color.array, vo * 3);
+    for (let k = 0; k < g.index.count; k++) idx[io + k] = g.index.array[k] + vo;
+    io += g.index.count; vo += g.attributes.position.count;
+  });
+  const m = new THREE.BufferGeometry();
+  m.setAttribute('position', new THREE.BufferAttribute(pos, 3)); m.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  m.setAttribute('color', new THREE.BufferAttribute(col, 3)); m.setIndex(new THREE.BufferAttribute(idx, 1));
+  return m;
+}
+// лепесток — кусок сферы вокруг оси розы, верхний край отгибается наружу
+function rosePetalGeo(R, sy, y0, width, flare, angle, shade) {
+  const g = new THREE.SphereGeometry(R, 12, 8, Math.PI / 2 - width / 2, width, Math.PI * 0.3, Math.PI * 0.34);
+  const p = g.attributes.position, col = new Float32Array(p.count * 3), ca = Math.cos(angle), sa = Math.sin(angle);
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const yn = (y + 0.43 * R) / (1.02 * R), f = 1 + flare * yn * yn;
+    x *= f; z *= f; y = y * sy + y0;
+    p.setXYZ(i, x * ca + z * sa, y, -x * sa + z * ca);
+    const c = shade * (0.72 + 0.4 * yn); col[i * 3] = c; col[i * 3 + 1] = c * 0.93; col[i * 3 + 2] = c * 0.96;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+function roseGeometry() {
+  const rings = [
+    { n: 3, R: 0.07, sy: 1.6, y: 0.1, w: 2.5, f: -0.15, sh: 0.5 }, { n: 4, R: 0.1, sy: 1.5, y: 0.085, w: 2.2, f: 0.05, sh: 0.62 },
+    { n: 5, R: 0.135, sy: 1.4, y: 0.06, w: 1.85, f: 0.25, sh: 0.76 }, { n: 6, R: 0.17, sy: 1.3, y: 0.03, w: 1.55, f: 0.5, sh: 0.9 },
+    { n: 7, R: 0.205, sy: 1.2, y: -0.005, w: 1.35, f: 0.85, sh: 1.0 },
+  ];
+  const list = [];
+  rings.forEach((r, ri) => { for (let k = 0; k < r.n; k++) list.push(rosePetalGeo(r.R, r.sy, r.y, r.w, r.f, ri * 0.95 + k * 6.283 / r.n + (Math.random() - 0.5) * 0.2, r.sh)); });
+  const cap = new THREE.SphereGeometry(0.085, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5); cap.scale(1, 1.5, 1); cap.translate(0, 0.09, 0);
+  const cc = new Float32Array(cap.attributes.position.count * 3).fill(0.46); cap.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+  list.push(cap);
+  return mergeGeos(list);
+}
 (function buildBouquet() {
   const R = 1.55, ALPHA = THREE.MathUtils.degToRad(70);
-  const pinks = [0xff6fa5, 0xff8fb8, 0xf0508f, 0xffa6c9, 0xe83a7e, 0xff7eb0, 0xffb7d3];
-  const layer = (r, th, sy, y, tint) => {
-    const g = new THREE.SphereGeometry(r, 18, 10, 0, Math.PI * 2, 0, th);
-    g.scale(1, sy, 1); g.translate(0, y, 0);
-    const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: tint, roughness: 0.45, side: THREE.DoubleSide }), ROSES);
-    bouquetInner.add(m); return m;
-  };
-  const layers = [
-    layer(0.26, Math.PI * 0.62, 0.38, -0.07, 0xd9d9d9),
-    layer(0.2, Math.PI * 0.58, 0.55, -0.03, 0xededed),
-    layer(0.14, Math.PI * 0.55, 0.8, 0.0, 0xffffff),
-    layer(0.075, Math.PI * 0.5, 1.2, 0.04, 0xffffff),
-  ];
-  const d = new THREE.Object3D(), up = new V3(0, 1, 0), dir = new V3(), q = new THREE.Quaternion(), qr = new THREE.Quaternion();
-  const col = new THREE.Color();
+  const pinks = [0xff8fb4, 0xff9cc0, 0xf577a6, 0xffb0cd, 0xee6a9c, 0xff86b0, 0xffc1d6];
+  const roseMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide, sheen: 1, sheenColor: new THREE.Color(0xffc4da), sheenRoughness: 0.45 });
+  const roses = new THREE.InstancedMesh(roseGeometry(), roseMat, ROSES);
+  const sepalG = new THREE.SphereGeometry(0.11, 12, 8); sepalG.scale(1, 0.55, 1); sepalG.translate(0, -0.06, 0);
+  const sepals = new THREE.InstancedMesh(sepalG, new THREE.MeshStandardMaterial({ color: 0x2f7a3e, roughness: 0.6 }), ROSES);
+  bouquetInner.add(roses, sepals);
+  const d = new THREE.Object3D(), up = new V3(0, 1, 0), dir = new V3(), q = new THREE.Quaternion(), qr = new THREE.Quaternion(), col = new THREE.Color();
   for (let i = 0; i < ROSES; i++) {
-    const t = (i + 0.5) / ROSES;
-    const cosT = 1 - t * (1 - Math.cos(ALPHA)), sinT = Math.sqrt(1 - cosT * cosT), phi = i * 2.399963;
+    const t = (i + 0.5) / ROSES, cosT = 1 - t * (1 - Math.cos(ALPHA)), sinT = Math.sqrt(1 - cosT * cosT), phi = i * 2.399963;
     dir.set(sinT * Math.cos(phi), cosT, sinT * Math.sin(phi));
     d.position.copy(dir).multiplyScalar(R);
-    q.setFromUnitVectors(up, dir);
-    qr.setFromAxisAngle(up, Math.random() * 6.28);
-    d.quaternion.copy(q).multiply(qr);
-    d.scale.setScalar(0.9 + Math.random() * 0.2);
-    d.updateMatrix();
-    col.setHex(pinks[(Math.random() * pinks.length) | 0]).offsetHSL(0, 0, (Math.random() - 0.5) * 0.06);
-    layers.forEach((m) => { m.setMatrixAt(i, d.matrix); m.setColorAt(i, col); });
+    q.setFromUnitVectors(up, dir); qr.setFromAxisAngle(up, Math.random() * 6.28);
+    d.quaternion.copy(q).multiply(qr).multiply(qr.setFromEuler(new THREE.Euler((Math.random() - 0.5) * 0.35, 0, (Math.random() - 0.5) * 0.35)));
+    d.scale.setScalar(0.82 + Math.random() * 0.16); d.updateMatrix();
+    roses.setMatrixAt(i, d.matrix); sepals.setMatrixAt(i, d.matrix);
+    col.setHex(pinks[(Math.random() * pinks.length) | 0]).offsetHSL((Math.random() - 0.5) * 0.015, 0, (Math.random() - 0.5) * 0.05);
+    roses.setColorAt(i, col);
   }
-  // зелёные листья по краю
-  const leafG = new THREE.SphereGeometry(0.3, 12, 8); leafG.scale(1, 0.12, 0.45);
-  const leaves = new THREE.InstancedMesh(leafG, new THREE.MeshStandardMaterial({ color: 0x2f7a46, roughness: 0.6 }), 30);
-  for (let i = 0; i < 30; i++) {
-    const th = ALPHA + 0.14 + Math.random() * 0.1, ph = (i / 30) * 6.283 + Math.random() * 0.2;
+  // листья
+  const ls = new THREE.Shape(); ls.moveTo(0, 0); ls.quadraticCurveTo(0.2, 0.22, 0, 0.78); ls.quadraticCurveTo(-0.2, 0.22, 0, 0);
+  const leafG = new THREE.ShapeGeometry(ls, 10); const lp = leafG.attributes.position;
+  for (let i = 0; i < lp.count; i++) lp.setZ(i, -0.35 * lp.getX(i) * lp.getX(i) + 0.12 * lp.getY(i) * lp.getY(i));
+  leafG.computeVertexNormals();
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f8048, roughness: 0.5, side: THREE.DoubleSide });
+  const LEAVES = 34, leaves = new THREE.InstancedMesh(leafG, leafMat, LEAVES), dir2 = new V3(), axis = new V3();
+  for (let i = 0; i < LEAVES; i++) {
+    const th = ALPHA - 0.05 + Math.random() * 0.1, ph = (i / LEAVES) * 6.283 + Math.random() * 0.15;
     dir.set(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph));
-    d.position.copy(dir).multiplyScalar(R * 1.02);
-    q.setFromUnitVectors(new V3(0, 1, 0), dir);
-    qr.setFromAxisAngle(new V3(0, 1, 0), ph);
-    d.quaternion.copy(q).multiply(qr); d.scale.setScalar(1); d.updateMatrix();
+    dir2.set(Math.sin(th + 0.7) * Math.cos(ph), Math.cos(th + 0.7), Math.sin(th + 0.7) * Math.sin(ph));
+    axis.copy(dir2).sub(dir).normalize();
+    d.position.copy(dir).multiplyScalar(R * 1.0);
+    const zA = dir.clone().addScaledVector(axis, -dir.dot(axis)).normalize(), xA = axis.clone().cross(zA).normalize();
+    zA.copy(xA).cross(axis);
+    d.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA, axis, zA));
+    d.scale.setScalar(0.7 + Math.random() * 0.3); d.updateMatrix();
     leaves.setMatrixAt(i, d.matrix);
   }
   bouquetInner.add(leaves);
-  // обёртка и лента
-  const paper = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 0.08, 2.4, 48, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0xf7dbe6, roughness: 0.6, side: THREE.DoubleSide }));
-  paper.position.y = -0.7; bouquetInner.add(paper);
-  const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.07, 10, 40), new THREE.MeshStandardMaterial({ color: 0xc2185b, roughness: 0.3 }));
-  ribbon.rotation.x = Math.PI / 2; ribbon.position.y = -0.55; bouquetInner.add(ribbon);
-  [-1, 1].forEach((sd) => { const b = new THREE.Mesh(sphere(0.2, 14, 10), ribbon.material); b.scale.set(1.3, 0.8, 0.6); b.position.set(sd * 0.22, -0.5, 0.82); bouquetInner.add(b); });
+  // гипсофила
+  const gyp = new THREE.InstancedMesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshStandardMaterial({ color: 0xfff6fa, roughness: 0.8 }), 160);
+  for (let i = 0; i < 160; i++) {
+    const th = Math.random() * (ALPHA + 0.12), ph = Math.random() * 6.283;
+    dir.set(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph));
+    d.position.copy(dir).multiplyScalar(R * (1.04 + Math.random() * 0.08)); d.quaternion.identity(); d.scale.setScalar(0.7 + Math.random() * 0.8); d.updateMatrix();
+    gyp.setMatrixAt(i, d.matrix);
+  }
+  bouquetInner.add(gyp);
+  // гофрированная обёртка
+  const paperG = new THREE.CylinderGeometry(1.42, 0.1, 2.5, 72, 14, true), pp = paperG.attributes.position;
+  for (let i = 0; i < pp.count; i++) {
+    const x = pp.getX(i), z = pp.getZ(i), y = pp.getY(i), a = Math.atan2(z, x), k = (y + 1.25) / 2.5;
+    const f = 1 + 0.045 * Math.sin(a * 11) * (0.4 + k);
+    pp.setX(i, x * f); pp.setZ(i, z * f);
+    if (k > 0.99) pp.setY(i, y + 0.07 * Math.sin(a * 11 + 1));
+  }
+  paperG.computeVertexNormals();
+  const paperOut = new THREE.Mesh(paperG, new THREE.MeshStandardMaterial({ color: 0xfff1f4, roughness: 0.8, emissive: 0x3a1a24, side: THREE.FrontSide }));
+  const paperIn = new THREE.Mesh(paperG, new THREE.MeshStandardMaterial({ color: 0xe79ab8, roughness: 0.7, side: THREE.BackSide }));
+  paperOut.position.y = paperIn.position.y = -0.7;
+  bouquetInner.add(paperOut, paperIn);
+  // атласная лента с бантом
+  const ribMat = new THREE.MeshPhysicalMaterial({ color: 0xd81b60, roughness: 0.25, sheen: 1, sheenColor: new THREE.Color(0xff80ab) });
+  const rib = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.07, 10, 56), ribMat); rib.rotation.x = Math.PI / 2; rib.scale.set(1, 1, 1.4); rib.position.y = -0.5; bouquetInner.add(rib);
+  const bow = new THREE.Group(); bow.position.set(0, -0.48, 0.98); bouquetInner.add(bow);
+  [-1, 1].forEach((sd) => {
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.055, 10, 28), ribMat); loop.scale.set(1.15, 1.35, 0.55); loop.position.set(sd * 0.23, 0.04, 0); loop.rotation.z = sd * 0.5; bow.add(loop);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.55, 0.025), ribMat); tail.position.set(sd * 0.14, -0.3, 0); tail.rotation.z = sd * 0.22; bow.add(tail);
+  });
+  bow.add(new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), ribMat));
 })();
 const bq = { t: 0 };
 
@@ -653,7 +736,7 @@ function resetAll() {
   heartGroup.visible = true; bouquet.visible = false; petals.visible = false; ring.visible = false;
   shards.forEach((p) => scene.remove(p.m)); shards.length = 0;
   hs.off.set(0, 0, 0); hs.vel.set(0, 0, 0);
-  ov.textTarget = 0; ov.textA = 0; ov.crackA = 0; ov.crackN = 0; ov.healing = false; ov.regrowT = -1;
+  ov.textTarget = 0; ov.textA = 0; ov.crackA = 0; ov.crackN = 0; ov.healing = false; ov.regrowT = -1; ov.fadeT = -1; heartMat.opacity = 1;
   heartShell.visible = true; heartShell.scale.setScalar(1);
   setBanner(''); $('again').style.display = 'none'; $('frames').classList.remove('on'); updateHint();
 }
@@ -665,7 +748,9 @@ function updateFinale(dt, now) {
   updateHeartOverlay(dt, now);
   // осколки
   for (let i = shards.length - 1; i >= 0; i--) {
-    const s = shards[i]; s.life += dt;
+    const s = shards[i];
+    if (s.delay > 0) { s.delay -= dt; s.m.visible = s.delay <= 0; continue; }
+    s.life += dt;
     s.v.y -= 6 * dt; s.m.position.addScaledVector(s.v, dt);
     s.m.rotation.x += s.spin.x * dt; s.m.rotation.y += s.spin.y * dt; s.m.rotation.z += s.spin.z * dt;
     const k = Math.max(0, 1 - Math.max(0, s.life - 1.1) / 0.7);
