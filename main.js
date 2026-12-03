@@ -85,6 +85,8 @@ const heartMat = new THREE.MeshPhysicalMaterial({
   color: 0xe0123f, roughness: 0.22, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.1,
   emissive: 0xff0a3c, emissiveIntensity: 0.12,
 });
+let heartShell, heartInner;
+const pinkMat = new THREE.MeshPhysicalMaterial({ color: 0xff86b3, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.15, emissive: 0xff4d88, emissiveIntensity: 0.2 });
 (function () {
   const sh = new THREE.Shape();
   const N = 120;
@@ -100,6 +102,10 @@ const heartMat = new THREE.MeshPhysicalMaterial({
   const m = new THREE.Mesh(geo, heartMat);
   m.castShadow = true;
   heartGroup.add(m);
+  heartShell = m;                                   // верхний красный слой («корочка»)
+  heartInner = new THREE.Mesh(geo, pinkMat);        // розовое сердце под ним
+  heartInner.scale.setScalar(0.95);
+  heartGroup.add(heartInner);
 })();
 const heartBase = new V3(0, 0, 0);
 const hs = { off: new V3(), vel: new V3(), rot: 0, rotV: 0, squash: 0, squashV: 0, glow: 0 };
@@ -281,16 +287,36 @@ function punchCurve(t) {
   return 0;
 }
 
+const music = $('music');
+const MUSIC_START = 32;
+let musicOn = true, musicStarted = false;
+function startMusic() {
+  if (musicStarted || !musicOn) return;
+  musicStarted = true;
+  try { music.currentTime = MUSIC_START; } catch (e) {}
+  const pr = music.play(); if (pr && pr.catch) pr.catch(() => { musicStarted = false; });
+}
+music.addEventListener('ended', () => { music.currentTime = MUSIC_START; music.play(); });
+const musicBtn = $('musicBtn');
+function paintMusicBtn() { musicBtn.textContent = musicOn ? '🔊 Музыка' : '🔇 Музыка'; }
+musicBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+musicBtn.addEventListener('click', (e) => {
+  e.stopPropagation(); musicOn = !musicOn;
+  if (musicOn) { if (!musicStarted) startMusic(); else music.play(); } else music.pause();
+  paintMusicBtn();
+});
+paintMusicBtn();
 let nextSide = 1;
 let hits = 0, combo = 0, lastHit = -10, started = false;
 function punch() {
   const arm = nextSide === 1 ? armL : armR;
   nextSide *= -1;
   arm.t = 0; arm.hit = false;
+  startMusic();
   if (typeof ov !== 'undefined' && ov.textTarget) hideText();
   if (!started) { started = true;  }
 }
-window.addEventListener('pointerdown', (e) => { if (e.target === gloveBtn) return; punch(); });
+window.addEventListener('pointerdown', (e) => { if (e.target === gloveBtn || e.target === musicBtn) return; punch(); });
 window.addEventListener('keydown', (e) => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) punch(); } });
 
 // эффекты
@@ -327,17 +353,6 @@ function burst(pos, dirX) {
     sprites.push({ s, v, life: 0, max: 0.6 + Math.random() * 0.5 });
   }
 }
-const WORDS = ['БАМ!', 'ПОВ!', 'БУМ!', 'УДАР!', 'ХЛОП!', 'ТРАХ!'];
-function showWord(text) {
-  const p = heartGroup.position.clone().project(camera);
-  const el = document.createElement('div');
-  el.className = 'word'; el.textContent = text;
-  el.style.left = ((p.x * 0.5 + 0.5) * innerWidth + (Math.random() - 0.5) * 120) + 'px';
-  el.style.top = ((-p.y * 0.5 + 0.5) * innerHeight - 40 + (Math.random() - 0.5) * 60) + 'px';
-  el.style.setProperty('--r', ((Math.random() - 0.5) * 24) + 'deg');
-  $('ui').appendChild(el);
-  setTimeout(() => el.remove(), 850);
-}
 let shake = 0, flashA = 0;
 function onHit(arm, now) {
   hits++;
@@ -346,7 +361,6 @@ function onHit(arm, now) {
   $('count').textContent = hits;
   const cEl = $('combo');
   if (combo >= 2) { cEl.textContent = 'Комбо ×' + combo + (combo >= 5 ? ' 🔥' : ''); cEl.classList.add('on'); }
-  showWord(combo >= 6 ? 'НОКАУТ!' : WORDS[Math.floor(Math.random() * WORDS.length)]);
   const k = 1 + Math.min(combo, 6) * 0.12;
   hs.vel.x += FACE_DIR.x * 4.5 * k; hs.vel.y += 0.8 * k; hs.vel.z += FACE_DIR.z * 3 * k;
   hs.rotV += -arm.side * 5 * k;
@@ -363,7 +377,7 @@ const STAGE_TEXTS = [
   'Оставайся такой же благородной, изумительной и сногшибательной девушкой',
   'Желаю тебе всего наилучшего, чтоб ты получила всё, чего ты хочешь добиться',
 ];
-const ov = { crackN: 0, crackA: 0, healing: false, textA: 0, textTarget: 0, shownAt: 0, paths: [] };
+const ov = { regrowT: -1, crackN: 0, crackA: 0, healing: false, textA: 0, textTarget: 0, shownAt: 0, paths: [] };
 function makeOverlay(w, h) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
@@ -397,14 +411,14 @@ function drawCracks(n) {          // выбоины на месте отколо
     const h = ov.paths[i], cx = 256 + h.x * U, cy = 256 - h.y * U;
     const path = () => { g.beginPath(); h.pts.forEach(([px, py], k) => (k ? g.lineTo : g.moveTo).call(g, cx + px * U, cy - py * U)); g.closePath(); };
     g.save();
-    path(); g.shadowColor = 'rgba(255,120,160,.9)'; g.shadowBlur = 14; g.strokeStyle = 'rgba(255,190,205,.95)'; g.lineWidth = 7; g.stroke();   // светлый скол по краю
+    path(); g.shadowColor = 'rgba(255,255,255,.8)'; g.shadowBlur = 10; g.strokeStyle = 'rgba(255,225,235,.95)'; g.lineWidth = 7; g.stroke();   // светлый скол по краю
     g.restore();
     path(); const gr = g.createRadialGradient(cx, cy, 2, cx, cy, h.r * U * 1.1);
-    gr.addColorStop(0, '#2a000c'); gr.addColorStop(0.7, '#5a0a1e'); gr.addColorStop(1, '#8a1530');
+    gr.addColorStop(0, '#ffc9de'); gr.addColorStop(0.7, '#ff94bd'); gr.addColorStop(1, '#f0629a');
     g.fillStyle = gr; g.fill();
-    path(); g.strokeStyle = 'rgba(30,0,10,.9)'; g.lineWidth = 2.5; g.stroke();
+    path(); g.strokeStyle = 'rgba(120,0,40,.9)'; g.lineWidth = 3; g.stroke();
     // мелкие трещинки от выбоины
-    g.strokeStyle = 'rgba(40,0,14,.8)'; g.lineWidth = 2;
+    g.strokeStyle = 'rgba(130,10,55,.75)'; g.lineWidth = 2;
     for (let k = 0; k < 4; k++) {
       const a = Math.random() * 6.28, l0 = h.r * U * 0.9, l1 = l0 + 10 + Math.random() * 22;
       g.beginPath(); g.moveTo(cx + Math.cos(a) * l0, cy + Math.sin(a) * l0);
@@ -423,10 +437,10 @@ function spawnChips(hole, n, big) {
   heartGroup.localToWorld(c);
   for (let i = 0; i < n; i++) {
     const m = new THREE.Mesh(chipGeos[(Math.random() * chipGeos.length) | 0], chipMat);
-    const sc = (big ? 0.1 : 0.07) + Math.random() * (big ? 0.2 : 0.12); m.scale.setScalar(sc);
+    const sc = (big ? 0.05 : 0.06) + Math.random() * (big ? 0.09 : 0.1); m.scale.setScalar(sc);
     const off = new V3((Math.random() - 0.5) * (big ? 1.6 : 0.5), (Math.random() - 0.5) * (big ? 1.4 : 0.5), 0);
     m.position.copy(c).add(off);
-    const v = new V3(off.x * 2 + (Math.random() - 0.5) * 3, 1 + Math.random() * 3, 1.5 + Math.random() * 3.5);
+    const v = new V3(off.x * 2 + (Math.random() - 0.5) * 3, 0.5 + Math.random() * 3, 0.5 + Math.random() * 2);
     m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
     scene.add(m);
     shards.push({ m, v, spin: new V3(Math.random() * 9, Math.random() * 9, Math.random() * 9), life: 0, sc });
@@ -440,19 +454,25 @@ function wrapLines(g, text, W) {
 function drawText(text) {
   const g = textO.g; g.clearRect(0, 0, 1024, 1024);
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  const W = 780, H = 640; let fs = 130, lines = [];
+  const W = 760, H = 620; let fs = 120, lines = [];
   for (; fs >= 30; fs -= 4) {
-    g.font = '800 ' + fs + 'px system-ui, "Segoe UI", Roboto, Arial, sans-serif';
+    g.font = '400 ' + fs + 'px Pacifico, "Marck Script", "Segoe Script", cursive';
     lines = wrapLines(g, text, W);
-    if (lines.length * fs * 1.15 <= H && lines.every((l) => g.measureText(l).width <= W + 20)) break;
+    if (lines.length * fs * 1.3 <= H && lines.every((l) => g.measureText(l).width <= W + 20)) break;
   }
-  const lh = fs * 1.15, y0 = 512 - (lines.length - 1) * lh / 2;
-  g.lineJoin = 'round'; g.lineWidth = Math.max(6, fs * 0.12); g.strokeStyle = 'rgba(120,0,40,.85)'; g.fillStyle = '#fff';
+  const lh = fs * 1.3, y0 = 512 - (lines.length - 1) * lh / 2;
+  g.lineJoin = 'round'; g.lineWidth = Math.max(6, fs * 0.13); g.strokeStyle = 'rgba(176,30,98,.9)'; g.fillStyle = '#fff'; g.shadowColor = 'rgba(120,0,50,.45)'; g.shadowBlur = 10;
   lines.forEach((l, i) => { g.strokeText(l, 512, y0 + i * lh); g.fillText(l, 512, y0 + i * lh); });
   textO.t.needsUpdate = true;
 }
-function hideText() { ov.textTarget = 0; updateHint(); }
+function regrowShell() {
+  if (heartShell.visible) return;
+  heartShell.visible = true; heartShell.scale.setScalar(0.7); ov.regrowT = 0;
+  burst(heartGroup.position.clone(), 0);
+}
+function hideText() { ov.textTarget = 0; regrowShell(); updateHint(); }
 
+if (document.fonts && document.fonts.load) document.fonts.load('40px Pacifico', 'Зарина');
 const pipsEl = $('pips');
 for (let i = 0; i < 5; i++) pipsEl.appendChild(document.createElement('i'));
 const plural = (n) => (n === 1 ? 'удар' : n < 5 ? 'удара' : 'ударов');
@@ -482,8 +502,9 @@ function stageHit(now) {
     shake += 0.06 * pos;
   } else if (stage < 3) {
     drawText(STAGE_TEXTS[stage]);
-    spawnChips(null, 26, true);
-    ov.textTarget = 1; ov.shownAt = now; ov.healing = true;
+    ov.paths.forEach((h) => spawnChips(h, 9, true)); spawnChips(null, 20, true);
+    heartShell.visible = false; ov.crackA = 0; ov.crackN = 0; ov.healing = false; hs.squash = 1;
+    ov.textTarget = 1; ov.shownAt = now;
     flashA = 0.6; shake = 0.35; hs.glow = 1;
     burst(heartGroup.position.clone(), 0);
   } else {
@@ -495,6 +516,11 @@ function updateHeartOverlay(dt, now) {
   ov.textA += (ov.textTarget - ov.textA) * Math.min(1, dt * 6);
   textPlane.material.opacity = ov.textA; textPlane.visible = ov.textA > 0.01;
   if (ov.healing) { ov.crackA = Math.max(0, ov.crackA - dt * 0.9); if (ov.crackA === 0) { ov.healing = false; ov.crackN = 0; } }
+  if (ov.regrowT >= 0) {
+    ov.regrowT += dt; const k = Math.min(ov.regrowT / 0.7, 1);
+    heartShell.scale.setScalar(0.7 + 0.3 * elastic(k));
+    if (k >= 1) { ov.regrowT = -1; heartShell.scale.setScalar(1); }
+  }
   crackPlane.material.opacity = ov.crackA; crackPlane.visible = ov.crackA > 0.01;
   if (ov.textTarget && now - ov.shownAt > 14) hideText();
 }
@@ -627,7 +653,8 @@ function resetAll() {
   heartGroup.visible = true; bouquet.visible = false; petals.visible = false; ring.visible = false;
   shards.forEach((p) => scene.remove(p.m)); shards.length = 0;
   hs.off.set(0, 0, 0); hs.vel.set(0, 0, 0);
-  ov.textTarget = 0; ov.textA = 0; ov.crackA = 0; ov.crackN = 0; ov.healing = false;
+  ov.textTarget = 0; ov.textA = 0; ov.crackA = 0; ov.crackN = 0; ov.healing = false; ov.regrowT = -1;
+  heartShell.visible = true; heartShell.scale.setScalar(1);
   setBanner(''); $('again').style.display = 'none'; $('frames').classList.remove('on'); updateHint();
 }
 $('again').addEventListener('pointerdown', (e) => e.stopPropagation());
