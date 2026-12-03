@@ -107,7 +107,7 @@ const hs = { off: new V3(), vel: new V3(), rot: 0, rotV: 0, squash: 0, squashV: 
 // ───────────────────────── character ─────────────────────────
 const SKIN = new THREE.MeshStandardMaterial({ color: 0xd3a68c, roughness: 0.62 });
 const SKIN_DARK = new THREE.MeshStandardMaterial({ color: 0xb98266, roughness: 0.7 });
-const HAIR = new THREE.MeshStandardMaterial({ color: 0x2a211c, roughness: 1 });
+const HAIR = new THREE.MeshStandardMaterial({ color: 0x1d1714, roughness: 1 });
 const WOOL = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 1 });
 const SILVER = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 0.22, metalness: 1 });
 const WHITE = new THREE.MeshStandardMaterial({ color: 0xf1f1ef, roughness: 0.9 });
@@ -175,59 +175,50 @@ leg(+1, 0.38);
 leg(-1, -0.3);
 add(hips, new THREE.CylinderGeometry(0.5, 0.52, 0.55, 24), PANTS, 0, -0.1, 0, 1.15, 1, 0.78);
 
-// торс: чёрный худи внутри
-add(chestBreath, new THREE.CylinderGeometry(0.86, 0.8, 1.6, 28), WOOL, 0, 0.7, -0.02, 1, 1, 0.45);
-// стёганый жилет — горизонтальные «трубки»
-const tubeY = [0.05, 0.32, 0.59, 0.86, 1.13, 1.28];
-const tubeW = [1.4, 1.5, 1.58, 1.6, 1.6, 1.5];
-tubeY.forEach((y, i) => {
-  const tube = add(chestBreath, new THREE.CapsuleGeometry(0.2, tubeW[i], 8, 20), VEST, 0, y, 0.0, 1, 1, 2.1);
-  tube.rotation.z = Math.PI / 2;
-});
-const fill = add(chestBreath, new THREE.CylinderGeometry(0.8, 0.78, 1.5, 32), VEST, 0, 0.64, 0, 1.0, 1, 0.5);
-// молния + разрез, из которого виден худи
-add(chestBreath, new THREE.BoxGeometry(0.035, 1.42, 0.05), SILVER, 0, 0.62, 0.43);
-add(chestBreath, new THREE.BoxGeometry(0.09, 0.2, 0.05), SILVER, 0.0, 0.2, 0.455);
-// воротник жилета (стойка)
-const collar = add(chestBreath, new THREE.CylinderGeometry(0.34, 0.4, 0.34, 28, 1, true), VEST, 0, 1.5, 0.0, 1, 1, 0.88);
-collar.material = VEST.clone(); collar.material.side = THREE.DoubleSide;
-add(chestBreath, new THREE.BoxGeometry(0.34, 0.34, 0.12), WHITE, 0, 1.46, 0.33);      // белая футболка
-add(chestBreath, new THREE.BoxGeometry(0.2, 0.12, 0.05), WOOL, 0, 1.3, 0.4);          // молния худи
-add(chestBreath, sphere(0.55, 24, 14), WOOL, 0, 1.55, -0.2, 1.05, 0.55, 0.85);        // капюшон сзади
+// ── фото-текстуры: настоящее лицо и жилет с фотографии ──
+const ASSETS = window.ASSETS || {};
+const texLoader = new THREE.TextureLoader();
+function photoTex(src) { const t = texLoader.load(src); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+SKIN.color.set(ASSETS.skin || '#d4a084');
 
-// шея и голова
-add(torso, new THREE.CylinderGeometry(0.2, 0.24, 0.42, 20), SKIN, 0, 1.58, 0.02);
-const head = new THREE.Group(); head.position.set(0, 1.86, 0.04); head.scale.setScalar(0.92); torso.add(head);
-add(head, sphere(1, 40, 28), SKIN, 0, 0, 0, 0.5, 0.58, 0.52);
-add(head, sphere(1, 32, 20), SKIN, 0, -0.3, 0.07, 0.43, 0.3, 0.4);                    // жёсткая челюсть
-add(head, sphere(0.1, 16, 12), SKIN, 0, -0.5, 0.4, 1.3, 0.8, 0.9);                    // подбородок
-// уши
-[-1, 1].forEach((s) => {
-  add(head, sphere(0.12, 16, 12), SKIN, s * 0.5, -0.03, -0.02, 0.45, 1.05, 0.8);
-  add(head, sphere(0.06, 12, 8), SKIN_DARK, s * 0.52, -0.03, 0.0, 0.3, 0.8, 0.6);
+// торс: чёрный худи и жилет сзади/по бокам
+add(chestBreath, new THREE.CylinderGeometry(0.8, 0.76, 1.95, 28), VEST, 0, 0.62, -0.05, 1, 1, 0.42);
+// передняя часть жилета — прямо с фотографии (молния, худи, футболка, узор)
+(function () {
+  const W = 1.664, H = 1.95, R = 1.3, a = Math.asin(W / 2 / R);
+  const geo = new THREE.CylinderGeometry(R, R, H, 40, 1, true, -a, 2 * a);
+  const pos = geo.attributes.position, uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / W + 0.5, pos.getY(i) / H + 0.5);
+  geo.translate(0, 0.635, 0.46 - R);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: photoTex(ASSETS.torso), transparent: true, toneMapped: false, color: 0xe8e8e8 }));
+  chestBreath.add(m);
+})();
+add(chestBreath, sphere(0.5, 24, 14), WOOL, 0, 1.6, -0.2, 1.05, 0.6, 0.85);           // капюшон сзади
+
+// шея и голова (пропорции как на фото: небольшая голова, короткая шея, широкие плечи)
+add(torso, new THREE.CylinderGeometry(0.17, 0.2, 0.34, 20), SKIN, 0, 1.64, 0.02);
+const head = new THREE.Group(); head.position.set(0, 2.084, 0.06); head.scale.setScalar(0.7); torso.add(head);
+add(head, sphere(1, 48, 32), SKIN, 0, 0, 0, 0.5, 0.62, 0.52);
+[-1, 1].forEach((s) => {                                                              // уши
+  add(head, sphere(0.13, 16, 12), SKIN, s * 0.5, -0.12, -0.02, 0.45, 1.1, 0.8);
+  add(head, sphere(0.065, 12, 8), SKIN_DARK, s * 0.52, -0.12, 0.0, 0.3, 0.85, 0.6);
 });
 // стрижка «под машинку»
-const hair = add(head, new THREE.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.32), HAIR, 0, 0.02, -0.03, 0.525, 0.6, 0.545);
-hair.rotation.x = -0.33;
+const hair = add(head, new THREE.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.3), HAIR, 0, 0.02, -0.03, 0.525, 0.65, 0.545);
+hair.rotation.x = -0.15;
 hair.castShadow = false;
-// глаза
-[-1, 1].forEach((s) => {
-  add(head, sphere(0.082, 20, 14), WHITE, s * 0.19, 0.06, 0.445, 1, 0.78, 0.55);
-  add(head, sphere(0.05, 20, 14), new THREE.MeshStandardMaterial({ color: 0x7eb0d6, roughness: 0.3 }), s * 0.19, 0.06, 0.486, 1, 1, 0.35);
-  add(head, sphere(0.024, 12, 8), new THREE.MeshStandardMaterial({ color: 0x050505 }), s * 0.19, 0.06, 0.502, 1, 1, 0.4);
-  add(head, sphere(0.1, 16, 10), SKIN, s * 0.19, 0.125, 0.43, 1.0, 0.45, 0.65);      // тяжёлое веко
-  const brow = add(head, new THREE.BoxGeometry(0.22, 0.045, 0.06), HAIR, s * 0.2, 0.2, 0.47);
-  brow.rotation.z = s * 0.2; brow.rotation.y = -s * 0.3;
-});
-// нос
-add(head, new THREE.BoxGeometry(0.075, 0.26, 0.08), SKIN, 0, 0.0, 0.5);
-add(head, sphere(0.1, 20, 14), SKIN, 0, -0.1, 0.52, 1.0, 1.1, 0.95);
-[-1, 1].forEach((s) => add(head, sphere(0.034, 10, 8), SKIN_DARK, s * 0.055, -0.15, 0.56, 1, 0.7, 0.8));
-// губы
-const LIP = new THREE.MeshStandardMaterial({ color: 0xb2695c, roughness: 0.6 });
-add(head, new THREE.CapsuleGeometry(0.018, 0.17, 4, 10), LIP, 0, -0.3, 0.455, 1, 1, 1).rotation.z = Math.PI / 2;
-add(head, new THREE.CapsuleGeometry(0.022, 0.15, 4, 10), LIP, 0, -0.337, 0.45, 1, 1, 1).rotation.z = Math.PI / 2;
-add(head, new THREE.BoxGeometry(0.2, 0.008, 0.02), new THREE.MeshBasicMaterial({ color: 0x3a1512 }), 0, -0.317, 0.472);
+// лицо с фото, наложенное на голову (плавные края)
+(function () {
+  const k = 0.0039, X0 = 480, X1 = 760, Y0 = 60, Y1 = 440;
+  const g = new THREE.SphereGeometry(1, 56, 40, Math.PI / 2 - 1.0, 2.0, Math.PI * 0.04, Math.PI * 0.92);
+  g.scale(0.5 * 1.012, 0.62 * 1.012, 0.52 * 1.012);
+  const p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const px = 617 + p.getX(i) / k, py = 100 + (0.62 - p.getY(i)) / k;
+    uv.setXY(i, (px - X0) / (X1 - X0), 1 - (py - Y0) / (Y1 - Y0));
+  }
+  head.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: photoTex(ASSETS.face), transparent: true, toneMapped: false, depthWrite: false, color: 0xf2f2f2 })));
+})();
 
 // ───────────── руки (считаются в мировых координатах через 2-костный IK) ─────────────
 const L1 = 0.82, L2 = 0.8;
@@ -239,7 +230,7 @@ function makeArm(side) {
   add(fore, new THREE.CapsuleGeometry(0.185, L2 - 0.37, 8, 20), WOOL);
   add(joint, sphere(0.215, 20, 14), WOOL);
   // плечо
-  const shoulderBall = add(torso, sphere(0.25, 20, 14), WOOL, side * 1.07, 1.22, 0);
+  const shoulderBall = add(torso, sphere(0.25, 20, 14), WOOL, side * 1.07, 1.34, 0);
   // кулак + перчатка (дочерние предплечья)
   const fist = new THREE.Group(); fist.position.y = L2 / 2 + 0.1; fore.add(fist);
   add(fist, sphere(0.19, 20, 14), SKIN, 0, 0.1, 0, 1.0, 0.95, 1.05);
@@ -707,9 +698,9 @@ function orient(obj, A, B, zref) {
 function updateArm(arm, now) {
   const p = arm.p;
   // плечо в мире
-  vS.set(arm.side * 1.07, 1.22, 0); torso.localToWorld(vS);
+  vS.set(arm.side * 1.07, 1.34, 0); torso.localToWorld(vS);
   // поза «стойка»: кулаки у подбородка
-  const guard = new V3(arm.side * 0.5, 1.28, 0.66).clone();
+  const guard = new V3(arm.side * 0.66, 1.18, 0.62).clone();
   torso.localToWorld(guard);
   // цель удара — поверхность сердца
   const contact = new V3(1.75, 0.3 + (arm.side === 1 ? 0.12 : -0.12), arm.side * 0.28 + 0.05).add(heartGroup.position);
@@ -740,7 +731,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const needW = 3.9, needH = 4.1;
+  const needW = 3.7, needH = 3.7;
   camera.userData.dist = Math.max(needH / t, needW / (t * camera.aspect));
   camera.updateProjectionMatrix();
 }
@@ -768,8 +759,8 @@ function frame() {
   root.position.y += idleBob - 0.1 * pmax;
   hips.position.y = 1.6;
   chestBreath.scale.set(1 + Math.sin(now * 1.6) * 0.006, 1 + Math.sin(now * 1.6) * 0.012, 1);
-  head.rotation.y = -twist * 0.9 + Math.sin(now * 0.9) * 0.03;
-  head.rotation.x = -0.08 + 0.05 * pmax;
+  head.rotation.y = 0.62 - twist * 0.9 + Math.sin(now * 0.9) * 0.03;
+  head.rotation.x = -0.02 + 0.05 * pmax;
 
   root.updateMatrixWorld(true);
   arms.forEach((a) => updateArm(a, now));
