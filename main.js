@@ -279,16 +279,18 @@ function punchCurve(t) {
   return 0;
 }
 
-const music = $('music');
-const MUSIC_START = 32;
-let musicOn = true, musicStarted = false;
+const music = $('music');            // файл уже обрезан: трек начинается ровно с 0:33 оригинала
+music.loop = true;
+let musicStarted = false;
 function startMusic() {
-  if (musicStarted || !musicOn) return;
-  musicStarted = true;
-  try { music.currentTime = MUSIC_START; } catch (e) {}
-  const pr = music.play(); if (pr && pr.catch) pr.catch(() => { musicStarted = false; });
+  if (musicStarted) return;
+  const pr = music.play();
+  if (pr && pr.then) pr.then(() => { musicStarted = true; }).catch(() => {});
+  else musicStarted = true;
 }
-music.addEventListener('ended', () => { music.currentTime = MUSIC_START; music.play(); });
+startMusic();                         // пробуем включить сразу при загрузке
+// если браузер не разрешил автозапуск — включаем при первом же касании/клике/нажатии
+['pointerdown', 'touchstart', 'keydown', 'click'].forEach((ev) => window.addEventListener(ev, startMusic, { passive: true }));
 let nextSide = 1;
 let hits = 0, combo = 0, lastHit = -10, started = false;
 let lockUntil = 0;
