@@ -46,9 +46,9 @@ scene.add(new THREE.HemisphereLight(0xcdd6ff, 0x3a1030, 0.55));
 const key = new THREE.DirectionalLight(0xffffff, 2.4);
 key.position.set(2, 7, 8);
 key.castShadow = true;
-key.shadow.mapSize.set(1024, 1024);
-key.shadow.camera.left = -7; key.shadow.camera.right = 7;
-key.shadow.camera.top = 7; key.shadow.camera.bottom = -7;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = -14; key.shadow.camera.right = 14;
+key.shadow.camera.top = 9; key.shadow.camera.bottom = -9; key.shadow.camera.far = 40;
 key.shadow.bias = -0.0005;
 scene.add(key);
 const rim = new THREE.DirectionalLight(0x7a9bff, 2.0);
@@ -361,7 +361,7 @@ function onHit(arm, now) {
 const STAGE_TEXTS = [
   'С днём рождения, Зарина!',
   'Оставайся такой же благородной, изумительной и сногшибательной девушкой',
-  'Желаю тебе всего наилучшего, чтоб ты получила всё, чего ты хочешь добиться',
+  'Желаю, чтоб то добро, которое ты приносишь в мир, всегда возвращалось тебе в десятикратном размере',
 ];
 const ov = { fadeT: -1, regrowT: -1, crackN: 0, crackA: 0, healing: false, textA: 0, textTarget: 0, shownAt: 0, paths: [] };
 function makeOverlay(w, h) {
@@ -375,7 +375,7 @@ function overlayPlane(o, size, y, z) {
   m.position.set(0, y, z); m.renderOrder = 3; m.visible = false; heartGroup.add(m); return m;
 }
 const crackPlane = overlayPlane(crackO, 2.9, 0, 0.63);
-const textPlane = overlayPlane(textO, 2.0, 0.1, 0.64);
+const textPlane = overlayPlane(textO, 2.35, 0.08, 0.64);
 
 const HEART_YC = (() => { let lo = 1e9, hi = -1e9; for (let i = 0; i <= 360; i++) { const t = i / 360 * Math.PI * 2, y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t); lo = Math.min(lo, y); hi = Math.max(hi, y); } return (lo + hi) / 2; })();
 function crackWalk(x, y, ang, len, depth) {
@@ -471,7 +471,7 @@ function wrapLines(g, text, W) {
 function drawText(text) {
   const g = textO.g; g.clearRect(0, 0, 1024, 1024);
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  const W = 790, H = 640; let fs = 128, lines = [];
+  const W = 800, H = 680; let fs = 128, lines = [];
   for (; fs >= 30; fs -= 4) {
     g.font = '400 ' + fs + 'px Lobster, "Segoe Script", cursive';
     lines = wrapLines(g, text, W);
@@ -795,6 +795,134 @@ function updateFinale(dt, now) {
   petals.instanceMatrix.needsUpdate = true;
 }
 
+// ───────────────────────── милые минипиги на чёрных мини-BMW ─────────────────────────
+const PINK = new THREE.MeshStandardMaterial({ color: 0xffa9c6, roughness: 0.6 });
+const PINK_D = new THREE.MeshStandardMaterial({ color: 0xff86ae, roughness: 0.6 });
+const BLACK_CAR = new THREE.MeshPhysicalMaterial({ color: 0x0c0c10, metalness: 0.55, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05 });
+const CHROME = new THREE.MeshStandardMaterial({ color: 0xdfe3ea, metalness: 1, roughness: 0.15 });
+const TIRE = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.9 });
+const GLASS = new THREE.MeshPhysicalMaterial({ color: 0x5a7aa8, transparent: true, opacity: 0.16, roughness: 0.05, side: THREE.DoubleSide });
+const BLK = new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 0.5 });
+
+// дорога позади
+(function () {
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(48, 5.8), new THREE.MeshStandardMaterial({ color: 0x2b2336, roughness: 0.85, emissive: 0x120a1c }));
+  road.rotation.x = -Math.PI / 2; road.position.set(0, FLOOR_Y + 0.004, -5.2); road.receiveShadow = true; scene.add(road);
+  const edge = new THREE.MeshBasicMaterial({ color: 0xff6aa2 });
+  [-2.3, -8.1].forEach((z) => { const e = new THREE.Mesh(new THREE.PlaneGeometry(48, 0.07), edge); e.rotation.x = -Math.PI / 2; e.position.set(0, FLOOR_Y + 0.008, z); scene.add(e); });
+  const dash = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.8, 0.07), new THREE.MeshBasicMaterial({ color: 0xeee6f8, transparent: true, opacity: 0.75 }), 64);
+  const d = new THREE.Object3D(); let n = 0;
+  [-4.27, -6.13].forEach((z) => { for (let i = 0; i < 32; i++) { d.position.set(-24 + i * 1.5 + 0.4, FLOOR_Y + 0.008, z); d.rotation.set(-Math.PI / 2, 0, 0); d.updateMatrix(); dash.setMatrixAt(n++, d.matrix); } });
+  scene.add(dash);
+})();
+
+function buildPigCar(kind) {
+  const car = new THREE.Group();
+  // кузов: профиль, выдавленный по ширине
+  const sh = new THREE.Shape();
+  const P = [[-0.58, 0.12], [0.58, 0.12], [0.64, 0.22], [0.63, 0.34], [0.34, 0.43], [-0.2, 0.46], [-0.52, 0.47], [-0.64, 0.38], [-0.65, 0.22]];
+  sh.moveTo(P[0][0], P[0][1]); P.slice(1).forEach(([x, y]) => sh.lineTo(x, y)); sh.closePath();
+  const bg = new THREE.ExtrudeGeometry(sh, { depth: 0.8, bevelEnabled: true, bevelSize: 0.07, bevelThickness: 0.07, bevelSegments: 6, curveSegments: 8 });
+  bg.translate(0, 0, -0.4); bg.rotateY(-Math.PI / 2);
+  const body = new THREE.Mesh(bg, BLACK_CAR); body.castShadow = true; car.add(body);
+  const box = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; car.add(b); return b; };
+  // салон, сиденье, приборка, руль, лобовое стекло
+  box(0.62, 0.03, 0.55, BLK, 0, 0.485, -0.1);
+  const seatM = new THREE.MeshStandardMaterial({ color: 0x5a2f2f, roughness: 0.7 });
+  box(0.56, 0.22, 0.09, seatM, 0, 0.6, -0.4);
+  box(0.66, 0.1, 0.12, BLK, 0, 0.5, 0.25);
+  const wheelS = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.016, 8, 20), BLK); wheelS.position.set(0, 0.64, 0.16); wheelS.rotation.x = -0.9; car.add(wheelS);
+  const ws = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.24), GLASS); ws.position.set(0, 0.6, 0.22); ws.rotation.x = -0.85; car.add(ws);
+  box(0.8, 0.025, 0.025, CHROME, 0, 0.71, 0.14).rotation.x = -0.85;
+  // колёса
+  const wheels = [];
+  [[-0.5, 0.4], [0.5, 0.4], [-0.5, -0.4], [0.5, -0.4]].forEach(([x, z]) => {
+    const piv = new THREE.Group(); piv.position.set(x, 0.22, z); car.add(piv);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.17, 28), TIRE); t.rotation.z = Math.PI / 2; t.castShadow = true; piv.add(t);
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.18, 14), CHROME); r.rotation.z = Math.PI / 2; piv.add(r);
+    wheels.push(piv);
+  });
+  // BMW-стиль: «ноздри» решётки и фары с «ангельскими глазками»
+  [-1, 1].forEach((sd) => {
+    box(0.16, 0.13, 0.02, CHROME, sd * 0.09, 0.27, 0.735);
+    box(0.13, 0.1, 0.03, BLK, sd * 0.09, 0.27, 0.745);
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), new THREE.MeshStandardMaterial({ color: 0xfff4c2, emissive: 0xffe48a, emissiveIntensity: 1.2 }));
+    hl.scale.set(1, 0.8, 0.5); hl.position.set(sd * 0.34, 0.33, 0.7); car.add(hl);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 6, 20), new THREE.MeshBasicMaterial({ color: 0xffffff })); ring.position.set(sd * 0.34, 0.33, 0.745); car.add(ring);
+    box(0.16, 0.06, 0.02, new THREE.MeshStandardMaterial({ color: 0xff2a2a, emissive: 0xaa0000, emissiveIntensity: 0.8 }), sd * 0.34, 0.33, -0.72);
+  });
+  // поросёнок за рулём
+  const pig = new THREE.Group(); pig.position.set(0, 0.5, -0.1); pig.scale.setScalar(1.12); car.add(pig);
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.19, 20, 14), PINK); torso.scale.set(1, 1.05, 0.9); torso.position.y = 0.12; pig.add(torso);
+  const head = new THREE.Group(); head.position.set(0, 0.46, 0.06); pig.add(head);
+  const hm = new THREE.Mesh(new THREE.SphereGeometry(0.25, 28, 20), PINK); hm.scale.set(1.05, 0.95, 0.95); head.add(hm);
+  const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.08, 20), PINK_D); snout.rotation.x = Math.PI / 2; snout.position.set(0, -0.04, 0.23); head.add(snout);
+  [-1, 1].forEach((sd) => {
+    const n = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), new THREE.MeshBasicMaterial({ color: 0x7a2a45 })); n.scale.set(0.8, 1.3, 0.5); n.position.set(sd * 0.04, -0.04, 0.275); head.add(n);
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.034, 12, 10), new THREE.MeshBasicMaterial({ color: 0x111111 })); e.position.set(sd * 0.1, 0.07, 0.2); head.add(e);
+    const gl = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff })); gl.position.set(sd * 0.1 + 0.01, 0.085, 0.228); head.add(gl);
+    const ch = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff6f9c, transparent: true, opacity: 0.5 })); ch.scale.set(1, 0.6, 0.3); ch.position.set(sd * 0.16, -0.03, 0.18); head.add(ch);
+    const hoof = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), PINK_D); hoof.position.set(sd * 0.1, 0.2, 0.2); pig.add(hoof);
+  });
+  const ears = [-1, 1].map((sd) => {
+    const g = new THREE.Group(); g.position.set(sd * 0.14, 0.2, 0.0); head.add(g);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.15, 12), PINK_D); c.position.y = 0.06; g.add(c);
+    g.rotation.set(0.5, 0, -sd * 0.7); return g;
+  });
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.007, 6, 14, Math.PI), new THREE.MeshBasicMaterial({ color: 0x7a2a45 })); smile.position.set(0, -0.12, 0.2); smile.rotation.z = Math.PI; head.add(smile);
+  // аксессуары
+  if (kind === 0) {                                                  // бантик
+    const bm = new THREE.MeshStandardMaterial({ color: 0xff3d7f, roughness: 0.4 });
+    [-1, 1].forEach((sd) => { const c = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.11, 10), bm); c.rotation.z = -sd * Math.PI / 2; c.position.set(0.2 + sd * 0.06 - 0.06 + 0.06, 0.22, 0.1); head.add(c); });
+    const k = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), bm); k.position.set(0.2, 0.22, 0.1); head.add(k);
+  } else if (kind === 1) {                                           // очки
+    const gm = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.1, metalness: 0.5 });
+    [-1, 1].forEach((sd) => { const l = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.085, 0.02), gm); l.position.set(sd * 0.1, 0.07, 0.235); head.add(l); });
+    const br = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 0.012), gm); br.position.set(0, 0.085, 0.24); head.add(br);
+  } else if (kind === 2) {                                           // праздничный колпак
+    const hat = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 16), new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.5 }));
+    hat.position.set(0, 0.3, 0.02); hat.rotation.x = 0.15; head.add(hat);
+    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), new THREE.MeshStandardMaterial({ color: 0xff3d7f })); pom.position.set(0, 0.44, 0.06); head.add(pom);
+  } else {                                                           // красный шарфик
+    const sc = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.05, 10, 24), new THREE.MeshStandardMaterial({ color: 0xd81b60, roughness: 0.8 })); sc.rotation.x = Math.PI / 2; sc.position.y = -0.2; head.add(sc);
+  }
+  return { car, wheels, head, ears, pig };
+}
+
+const pigCars = [];
+const carLanes = [-3.33, -5.2, -7.07];
+[
+  { lane: 0, dir: 1, speed: 1.5, kind: 0, x: -9 }, { lane: 1, dir: -1, speed: 1.1, kind: 1, x: 6 },
+  { lane: 2, dir: 1, speed: 1.9, kind: 2, x: 1 }, { lane: 1, dir: -1, speed: 1.1, kind: 3, x: -8 },
+].forEach((c, i) => {
+  const o = buildPigCar(c.kind), g = o.car;
+  g.scale.setScalar(1.75);
+  g.rotation.y = c.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+  g.position.set(c.x, FLOOR_Y + 0.01, carLanes[c.lane]);
+  scene.add(g);
+  pigCars.push(Object.assign(o, c, { phase: i * 1.7, heartT: 0.6 * i }));
+});
+function updatePigCars(dt, now) {
+  pigCars.forEach((c) => {
+    const g = c.car;
+    g.position.x += c.dir * c.speed * dt;
+    if (g.position.x > 15) g.position.x = -15; else if (g.position.x < -15) g.position.x = 15;
+    c.wheels.forEach((w) => { w.rotation.x += c.speed * dt / 0.385; });
+    const t = now * 6 + c.phase;
+    g.position.y = FLOOR_Y + 0.01 + Math.abs(Math.sin(t)) * 0.025;
+    g.rotation.z = Math.sin(t * 0.5) * 0.01;
+    c.head.rotation.z = Math.sin(t * 0.8) * 0.07; c.head.position.y = 0.46 + Math.sin(t) * 0.012;
+    c.ears.forEach((e, k) => { e.rotation.x = 0.5 + Math.sin(t * 1.4 + k) * 0.25; });
+    c.heartT -= dt;
+    if (c.heartT <= 0) {
+      c.heartT = 1.2 + Math.random() * 1.2;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.heart, transparent: true, depthWrite: false }));
+      sp.position.set(g.position.x, g.position.y + 1.7, g.position.z); sp.scale.set(0.32, 0.32, 1);
+      scene.add(sp); sprites.push({ s: sp, v: new V3(-c.dir * 0.4, 2.2, 0), life: 0, max: 1.0 });
+    }
+  });
+}
+
 // ───────────────────────── кадр ─────────────────────────
 const clock = new THREE.Clock();
 const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
@@ -911,6 +1039,7 @@ function frame() {
   }
 
   updateFinale(dt, now);
+  updatePigCars(dt, now);
   // комбо гаснет
   if (combo && now - lastHit > 1.2) { combo = 0; $('combo').classList.remove('on'); }
   // вспышка
