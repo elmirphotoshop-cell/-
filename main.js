@@ -387,31 +387,59 @@ const crackPlane = overlayPlane(crackO, 2.9, 0, 0.63);
 const textPlane = overlayPlane(textO, 2.0, 0.1, 0.64);
 
 function genCracks() {
-  const U = 512 / 2.9, cx = 256, cy = 256 - 0.15 * U;
-  const specs = [[62, 0.8], [165, 0.95], [14, 0.95], [-115, 0.9], [118, 0.8]];
-  return specs.map(([deg, len]) => {
-    let a = THREE.MathUtils.degToRad(deg + (Math.random() - 0.5) * 14), x = cx, y = cy;
-    const pts = [[x, y]], seg = 0.11 * U, n = Math.round(len / 0.11);
+  const spots = [[-0.55, 0.45], [0.55, 0.5], [0.05, -0.15], [-0.4, -0.45], [0.5, -0.3]];
+  for (let i = spots.length - 1; i > 0; i--) { const k = (Math.random() * (i + 1)) | 0; [spots[i], spots[k]] = [spots[k], spots[i]]; }
+  return spots.map(([x, y]) => {
+    x += (Math.random() - 0.5) * 0.2; y += (Math.random() - 0.5) * 0.2;
+    const r = 0.27 + Math.random() * 0.1, n = 9, rot = Math.random() * 6.28, pts = [];
     for (let i = 0; i < n; i++) {
-      a += (Math.random() - 0.5) * 0.9;
-      x += Math.cos(a) * seg; y -= Math.sin(a) * seg; pts.push([x, y]);
+      const a = rot + (i / n) * 6.283, rr = r * (0.65 + Math.random() * 0.5);
+      pts.push([Math.cos(a) * rr, Math.sin(a) * rr]);
     }
-    return pts;
+    return { x, y, r, pts };
   });
 }
-function drawCracks(n) {
-  const g = crackO.g; g.clearRect(0, 0, 512, 512);
-  g.lineCap = 'round'; g.lineJoin = 'round';
-  for (let pass = 0; pass < 2; pass++) {
-    g.strokeStyle = pass ? 'rgba(255,190,210,.95)' : 'rgba(40,0,12,.95)';
-    g.lineWidth = pass ? 2.5 : 8;
-    for (let i = 0; i < n; i++) {
-      g.beginPath();
-      ov.paths[i].forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
-      g.stroke();
+function drawCracks(n) {          // выбоины на месте отколовшейся корочки
+  const g = crackO.g, U = 512 / 2.9; g.clearRect(0, 0, 512, 512);
+  g.lineJoin = 'round';
+  for (let i = 0; i < n; i++) {
+    const h = ov.paths[i], cx = 256 + h.x * U, cy = 256 - h.y * U;
+    const path = () => { g.beginPath(); h.pts.forEach(([px, py], k) => (k ? g.lineTo : g.moveTo).call(g, cx + px * U, cy - py * U)); g.closePath(); };
+    g.save();
+    path(); g.shadowColor = 'rgba(255,120,160,.9)'; g.shadowBlur = 14; g.strokeStyle = 'rgba(255,190,205,.95)'; g.lineWidth = 7; g.stroke();   // светлый скол по краю
+    g.restore();
+    path(); const gr = g.createRadialGradient(cx, cy, 2, cx, cy, h.r * U * 1.1);
+    gr.addColorStop(0, '#2a000c'); gr.addColorStop(0.7, '#5a0a1e'); gr.addColorStop(1, '#8a1530');
+    g.fillStyle = gr; g.fill();
+    path(); g.strokeStyle = 'rgba(30,0,10,.9)'; g.lineWidth = 2.5; g.stroke();
+    // мелкие трещинки от выбоины
+    g.strokeStyle = 'rgba(40,0,14,.8)'; g.lineWidth = 2;
+    for (let k = 0; k < 4; k++) {
+      const a = Math.random() * 6.28, l0 = h.r * U * 0.9, l1 = l0 + 10 + Math.random() * 22;
+      g.beginPath(); g.moveTo(cx + Math.cos(a) * l0, cy + Math.sin(a) * l0);
+      g.lineTo(cx + Math.cos(a + 0.2) * (l0 + l1) / 2, cy + Math.sin(a + 0.2) * (l0 + l1) / 2);
+      g.lineTo(cx + Math.cos(a - 0.1) * l1, cy + Math.sin(a - 0.1) * l1); g.stroke();
     }
   }
   crackO.t.needsUpdate = true;
+}
+// осколки корочки, которые отваливаются от сердца
+const chipGeos = [new THREE.TetrahedronGeometry(1), new THREE.IcosahedronGeometry(1, 0), new THREE.OctahedronGeometry(1)].flatMap((g0) =>
+  [0, 1].map(() => { const g = g0.clone(); g.scale(0.8 + Math.random() * 0.5, 0.35 + Math.random() * 0.3, 0.7 + Math.random() * 0.5); return g; }));
+const chipMat = new THREE.MeshPhysicalMaterial({ color: 0xe0123f, roughness: 0.28, clearcoat: 1, emissive: 0x550010, emissiveIntensity: 0.5 });
+function spawnChips(hole, n, big) {
+  const c = new V3(hole ? hole.x : 0, hole ? hole.y : 0.1, 0.62);
+  heartGroup.localToWorld(c);
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(chipGeos[(Math.random() * chipGeos.length) | 0], chipMat);
+    const sc = (big ? 0.1 : 0.07) + Math.random() * (big ? 0.2 : 0.12); m.scale.setScalar(sc);
+    const off = new V3((Math.random() - 0.5) * (big ? 1.6 : 0.5), (Math.random() - 0.5) * (big ? 1.4 : 0.5), 0);
+    m.position.copy(c).add(off);
+    const v = new V3(off.x * 2 + (Math.random() - 0.5) * 3, 1 + Math.random() * 3, 1.5 + Math.random() * 3.5);
+    m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    scene.add(m);
+    shards.push({ m, v, spin: new V3(Math.random() * 9, Math.random() * 9, Math.random() * 9), life: 0, sc });
+  }
 }
 function wrapLines(g, text, W) {
   const words = text.split(' '), lines = []; let cur = '';
@@ -448,7 +476,7 @@ function updateHint() {
     filled = hits % 5 === 0 ? 0 : pos;
     const left = hits % 5 === 0 ? 5 : 5 - pos;
     if (hits >= 15) msg = '💥 Сердце вот-вот взорвётся! Ещё <b>' + left + ' ' + plural(left) + '</b>';
-    else msg = 'Бей ещё — сердце трескается! До послания: <b>' + left + ' ' + plural(left) + '</b>';
+    else msg = 'Бей ещё — от сердца отлетают кусочки! До послания: <b>' + left + ' ' + plural(left) + '</b>';
   }
   h.innerHTML = msg;
   [...pipsEl.children].forEach((e, i) => e.classList.toggle('on', i < filled));
@@ -459,9 +487,11 @@ function stageHit(now) {
   if (pos === 1) { ov.paths = genCracks(); ov.healing = false; ov.crackN = 0; }
   if (pos < 5) {
     ov.crackN = pos; ov.crackA = 1; ov.healing = false; drawCracks(pos);
+    spawnChips(ov.paths[pos - 1], 7 + pos * 2, false);
     shake += 0.06 * pos;
   } else if (stage < 3) {
     drawText(STAGE_TEXTS[stage]);
+    spawnChips(null, 26, true);
     ov.textTarget = 1; ov.shownAt = now; ov.healing = true;
     flashA = 0.6; shake = 0.35; hs.glow = 1;
     burst(heartGroup.position.clone(), 0);
@@ -473,7 +503,7 @@ function stageHit(now) {
 function updateHeartOverlay(dt, now) {
   ov.textA += (ov.textTarget - ov.textA) * Math.min(1, dt * 6);
   textPlane.material.opacity = ov.textA; textPlane.visible = ov.textA > 0.01;
-  if (ov.healing) { ov.crackA = Math.max(0, ov.crackA - dt * 1.6); if (ov.crackA === 0) { ov.healing = false; ov.crackN = 0; } }
+  if (ov.healing) { ov.crackA = Math.max(0, ov.crackA - dt * 0.9); if (ov.crackA === 0) { ov.healing = false; ov.crackN = 0; } }
   crackPlane.material.opacity = ov.crackA; crackPlane.visible = ov.crackA > 0.01;
   if (ov.textTarget && now - ov.shownAt > 14) hideText();
 }
